@@ -3,6 +3,7 @@
 import argparse
 from collections import defaultdict
 from contextlib import closing
+from datetime import datetime, timezone
 from hashlib import sha256
 
 from backend.connectors.github import ENDPOINTS, GitHubConnector, GitHubError
@@ -13,6 +14,14 @@ from backend.rag.vector_store import VectorStore
 
 class GitHubStore(VectorStore):
     collection_name = "github_minilm_v1"
+
+    def search(self, query, top_k=3, *, repository):
+        owner, _, repo = repository.strip().partition("/")
+        name = GitHubConnector(owner, repo).repository
+        hits = self._search(query, top_k, where={"repository": name})
+        for hit in hits:
+            hit.setdefault("synced_at", None)
+        return hits
 
 
 def digest(text):
@@ -30,6 +39,7 @@ def document(record):
 
 
 def sync_snapshot(store: GitHubStore, snapshot):
+    synced_at = datetime.now(timezone.utc).isoformat()
     repo = snapshot.repository.lower()
     kind = snapshot.kind
     scope = f"{repo}:{kind}"
@@ -62,9 +72,11 @@ def sync_snapshot(store: GitHubStore, snapshot):
         # so an interrupted multi-chunk update can be repaired on the next run.
         if old and all(all(row.get(k) == v for k, v in metadata.items())
                        for row in old.values()):
+            collection.update(ids=list(old), metadatas=[{"synced_at": synced_at} for _ in old])
             counts["skipped"] += 1
             continue
 
+        metadata["synced_at"] = synced_at
         chunks = {f"{source_id}#{i}": part for i, part in enumerate(chunk_text(text), 1)}
         changed = []
         refresh = []

@@ -27,13 +27,19 @@ class VectorStore:
         )
 
     def search(self, query: str, top_k: int = 3) -> list[dict]:
+        return self._search(query, top_k, where=None)
+
+    def _search(self, query, top_k, where):
         if type(top_k) is not int or top_k < 1:
             raise ValueError("top_k must be a positive integer")
         count = self.collection.count()
         if not query.strip() or not count:
             return []
 
+        if where and not self.collection.get(where=where, limit=1, include=[])["ids"]:
+            return []
         result = self.collection.query(
+            where=where,
             query_embeddings=embed_texts([query]).tolist(),
             n_results=min(top_k, count),
             include=["documents", "metadatas", "distances"],

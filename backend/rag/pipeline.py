@@ -3,8 +3,13 @@ import re
 from .generator import GenerationError, INSUFFICIENT, generate
 
 
-def ask(question, store, top_k=3):
-    hits = store.search(question, top_k) if question.strip() else []
+def ask(question, store, top_k=3, *, repository=None):
+    hits = []
+    if question.strip():
+        if repository is None:
+            hits = store.search(question, top_k)
+        else:
+            hits = store.search(question, top_k, repository=repository)
     sources = [{**hit, "id": f"S{i}"} for i, hit in enumerate(hits, 1)]
     if not sources:
         return {"answer": INSUFFICIENT, "sources": [], "citations": []}

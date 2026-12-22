@@ -51,3 +51,11 @@ Stable source IDs combine github, record type and GitHub numeric ID. Repository-
 GitHubStore shares Chroma storage with the baseline but uses a separate cosine collection. Each chunk carries the lowercase repository, type, original URL, status, title, number and timestamps. IDs combine repository, GitHub type and database ID with a one-based chunk position. SHA-256 hashes cover whitespace-normalized searchable text and individual chunks. Metadata-only updates reuse vectors. Shortened records lose obsolete positions after upserts.
 
 All three REST reads finish before writes. Reconciliation is scoped by repository and type. Only a short first page without links or a terminal subsequent page with a previous link and no next or last link confirms completeness. A full single page without links is deliberately inconclusive. Duplicate IDs suppress pruning. The API supplies paginated reads rather than a transactional snapshot. Concurrent changes can shift pages. Run one writer at a time. Chroma writes across records are not atomic, so rerun after interruption.
+
+## Repository-scoped RAG
+
+The static CLI retains the default VectorStore. GitHubStore.search requires an explicit OWNER/REPO and applies the normalized repository filter inside Chroma before Top-K ranking. Missing records return insufficient evidence without a Gemini call. Local filtering is not an authorization system. Anyone with access to the database may select another repository.
+
+Each record seen during sync gets a UTC synced_at value, including unchanged records via metadata updates. It marks the last local observation, independent of GitHub updated_at. Legacy rows have unknown sync times until refreshed. The shared pipeline sends selected evidence metadata and text to Gemini and validates citation IDs. The CLI resolves IDs to stored URLs, titles, source types and sync times. It never falls back to static content.
+
+The optional setup utility lives outside the application. It previews offline by default. Writes require --apply, a matching authenticated owner and exact repository confirmation. Only the standalone script uses GitHub write endpoints.

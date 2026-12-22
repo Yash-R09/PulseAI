@@ -24,7 +24,7 @@
 
 - [x] Added Gemini generation, evidence prompts, citation checks, CLI and configuration template.
 - [x] Passed 15 offline tests. A separate cached MiniLM and Chroma check mapped mocked [S1] to deadlines.md#1.
-- [ ] Verify a live answer when Gemini credentials and network access are available.
+- [x] Verified a live Gemini answer in the GitHub RAG demonstration below.
 
 ## Read-only GitHub connector
 
@@ -36,4 +36,11 @@
 ## Incremental sync verification
 
 - [x] All 28 offline tests passed. Cached MiniLM demo inserted three sources with four embeddings. After reopening, one source each was inserted, updated, skipped and deleted with two new embeddings.
-- [ ] Verify a real GitHub sync with network access using the README command.
+- [x] Verified incremental synchronization with Beacon-Workspace.
+
+## GitHub RAG
+
+- [x] Added repository-filtered search, UTC sync metadata, citation links and a separate interactive GitHub CLI.
+- [x] Passed 35 offline tests. Reopened a temporary Chroma index and verified cached MiniLM retrieval with mocked Gemini across two fictional repositories.
+- [x] Previewed three milestones and six fictional issues offline. No GitHub writes performed.
+- [x] Single observed live demonstration reported by the user. After closing Yash-R09/Beacon-Workspace issue #4, synchronization updated 2 records, skipped 7 and generated 1 new embedding. Gemini correctly reported the issue as closed after synchronization. This observation does not establish general performance.

@@ -62,3 +62,25 @@ Run from the project root in PowerShell. The first command uses fictional record
 ~~~
 
 Use OWNER/REPO and 1 to 10 pages of 100 records per type. Public access needs no token. The model must be cached for offline demos. Each run fetches bounded snapshots and reports inserted, updated, skipped and deleted sources plus newly embedded chunks. A partial fetch can update returned records but keeps unseen ones. GitHub data lives in github_minilm_v1 under the ignored Chroma directory. The Beacon CLI continues to query only static documents.
+
+## Ask questions about a synchronized GitHub repository
+
+From the project root in PowerShell, configure GEMINI_API_KEY and GEMINI_MODEL as above. The optional standalone setup script targets only Yash-R09/Beacon-Workspace. The offline preview requires no GitHub CLI. For actual creation install gh, authenticate as Yash-R09 and read the target visibility before confirming.
+
+~~~powershell
+.\.venv\Scripts\python.exe scripts/setup_beacon.py --dry-run
+gh auth login --hostname github.com
+.\.venv\Scripts\python.exe scripts/setup_beacon.py --apply
+~~~
+
+Type Yash-R09/Beacon-Workspace at the confirmation prompt only if you want the writes. A missing repository is created private. Existing visibility is retained. The script skips matching titles across open and closed issues and milestones. Renamed items can result in duplicates. It creates no commits.
+
+For a private repository the connector needs a process environment token. The following uses the authenticated gh account without displaying the token. Skip the assignment for public repositories or if you already set GITHUB_TOKEN.
+
+~~~powershell
+$env:GITHUB_TOKEN = gh auth token --hostname github.com
+.\.venv\Scripts\python.exe -m backend.ingestion.sync Yash-R09/Beacon-Workspace
+.\.venv\Scripts\python.exe -m backend.demo_github_rag Yash-R09/Beacon-Workspace
+~~~
+
+Ask "What must happen before QA can approve the rollout?" Type exit to finish. The CLI reads the local snapshot only. Resync to refresh stale records or populate missing sync times. Only use content authorized for sending to Gemini. No GitHub credentials are needed for local retrieval. The original backend.demo_rag command still uses static documents.

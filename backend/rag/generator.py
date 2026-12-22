@@ -30,7 +30,8 @@ def settings():
 
 def generate(question, sources):
     key, model = settings()
-    evidence = [{"id": s["id"], "text": s["text"]} for s in sources]
+    fields = ("id", "text", "repository", "source_type", "title", "status", "synced_at", "url")
+    evidence = [{key: s[key] for key in fields if key in s} for s in sources]
     prompt = json.dumps({"question": question, "evidence": evidence}, ensure_ascii=False)
     options = types.HttpOptions(timeout=30000, retry_options=types.HttpRetryOptions(attempts=1))
     try:
