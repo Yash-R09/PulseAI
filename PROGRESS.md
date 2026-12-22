@@ -11,8 +11,17 @@
 - [x] Built Markdown ingestion, overlapping chunks and in-memory Top-K retrieval.
 - [x] Passed six unit tests. Cached MiniLM ranked the intended source first for all three demo questions (requirements 0.7176, blockers 0.6912, deadlines 0.7793).
 
+- [x] Added ChromaDB 1.5.9 persistence. Run python -m backend.demo_vector_store from the project root in the virtual environment.
+- [x] Reopened three stored chunks without embedding documents again. All three top sources and scores matched the baseline to four decimal places. Nine tests passed. Git ignores backend/data/chroma/.
+
 ## Future work (deferred)
 
 - [ ] Establish retrieval and citation evaluations with the fictional documents.
 - [ ] Integrate live GitHub data via MCP.
 - [ ] Add agent orchestration, persistent memory, guardrails and observability.
+
+## Traditional RAG
+
+- [x] Added Gemini generation, evidence prompts, citation checks, CLI and configuration template.
+- [x] Passed 15 offline tests. A separate cached MiniLM and Chroma check mapped mocked [S1] to deadlines.md#1.
+- [ ] Verify a live answer when Gemini credentials and network access are available.
