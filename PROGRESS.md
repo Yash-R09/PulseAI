@@ -18,7 +18,7 @@
 
 - [ ] Establish retrieval and citation evaluations with the fictional documents.
 - [ ] Integrate live GitHub data via MCP.
-- [ ] Add agent orchestration, persistent memory, guardrails and observability.
+- [ ] Add persistent memory, guardrails and observability.
 
 ## Traditional RAG
 
@@ -44,3 +44,10 @@
 - [x] Passed 35 offline tests. Reopened a temporary Chroma index and verified cached MiniLM retrieval with mocked Gemini across two fictional repositories.
 - [x] Previewed three milestones and six fictional issues offline. No GitHub writes performed.
 - [x] Single observed live demonstration reported by the user. After closing Yash-R09/Beacon-Workspace issue #4, synchronization updated 2 records, skipped 7 and generated 1 new embedding. Gemini correctly reported the issue as closed after synchronization. This observation does not establish general performance.
+
+## Bounded agentic RAG
+
+- [x] Committed the verified GitHub RAG milestone separately as 4475bc4.
+- [x] Added typed LangGraph state, Gemini structured planning, scoped retrieval, bounded conditional routing and a comparison CLI.
+- [x] Passed 42 offline tests and pip check. A temporary Chroma CLI exercise used cached MiniLM and mocked Gemini. The baseline searched once and the graph searched twice.
+- [x] One live comparison reported by the user. Traditional RAG made 1 retrieval call in 2.66 seconds overall. Agentic RAG made 3 retrieval calls in 3.64 seconds overall. Both gave similar correct answers. This single execution establishes no accuracy improvement.

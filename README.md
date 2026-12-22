@@ -84,3 +84,17 @@ $env:GITHUB_TOKEN = gh auth token --hostname github.com
 ~~~
 
 Ask "What must happen before QA can approve the rollout?" Type exit to finish. The CLI reads the local snapshot only. Resync to refresh stale records or populate missing sync times. Only use content authorized for sending to Gemini. No GitHub credentials are needed for local retrieval. The original backend.demo_rag command still uses static documents.
+
+## Compare traditional and agentic GitHub RAG
+
+From the project root, configure GEMINI_API_KEY and GEMINI_MODEL as above. Use a model that supports structured JSON output. If the local repository snapshot is already fresh, skip the sync command. Private sync requires GITHUB_TOKEN.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+.\.venv\Scripts\python.exe -m backend.ingestion.sync Yash-R09/Beacon-Workspace
+.\.venv\Scripts\python.exe -m backend.demo_agent Yash-R09/Beacon-Workspace "Is B-17 closed, and what else must happen before the Project Beacon rollout?"
+~~~
+
+The command runs two independent requests against one local snapshot. Traditional RAG searches once. LangGraph searches once and may add up to four searches in two rounds. Each search returns up to three chunks. A comparison may consume up to four Gemini requests including the baseline. Both paths send the question and retrieved passages to Gemini.
+
+Read citations within each answer separately. The JSON trace shows executed queries, node timings and planner outcomes. A planner_failed entry means the graph used available evidence after a planning error. Trace queries can contain repository details. Timings include local runtime effects such as first model load. To use the baseline alone, run .\.venv\Scripts\python.exe -m backend.demo_github_rag Yash-R09/Beacon-Workspace.

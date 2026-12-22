@@ -29,17 +29,21 @@ def settings():
 
 
 def generate(question, sources):
-    key, model = settings()
     fields = ("id", "text", "repository", "source_type", "title", "status", "synced_at", "url")
     evidence = [{key: s[key] for key in fields if key in s} for s in sources]
     prompt = json.dumps({"question": question, "evidence": evidence}, ensure_ascii=False)
+    return request_text(prompt, types.GenerateContentConfig(system_instruction=RULES))
+
+
+def request_text(prompt, config):
+    key, model = settings()
     options = types.HttpOptions(timeout=30000, retry_options=types.HttpRetryOptions(attempts=1))
     try:
         with genai.Client(api_key=key, http_options=options) as client:
             response = client.models.generate_content(
                 model=model,
                 contents=prompt,
-                config=types.GenerateContentConfig(system_instruction=RULES),
+                config=config,
             )
             answer = (response.text or "").strip()
     except Exception as exc:

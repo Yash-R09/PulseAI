@@ -59,3 +59,11 @@ The static CLI retains the default VectorStore. GitHubStore.search requires an e
 Each record seen during sync gets a UTC synced_at value, including unchanged records via metadata updates. It marks the last local observation, independent of GitHub updated_at. Legacy rows have unknown sync times until refreshed. The shared pipeline sends selected evidence metadata and text to Gemini and validates citation IDs. The CLI resolves IDs to stored URLs, titles, source types and sync times. It never falls back to static content.
 
 The optional setup utility lives outside the application. It previews offline by default. Writes require --apply, a matching authenticated owner and exact repository confirmation. Only the standalone script uses GitHub write endpoints.
+
+## Bounded LangGraph workflow
+
+Each invocation initializes a fresh WorkflowState. Initial retrieval and follow-up retrieval share the same scoped Chroma search. The repository comes from the caller and cannot be selected by the model. The graph also filters returned metadata before sharing evidence with Gemini. The first occurrence of each chunk ID determines its position in the combined evidence.
+
+After initial retrieval, an empty result goes straight to the shared insufficient-evidence response. Otherwise Gemini returns structured lists of missing facts and search questions validated by Pydantic. The application normalizes case, whitespace and terminal question punctuation, rejects repeats and accepts at most two queries per round. A conditional edge stops after two follow-up rounds or five total search calls. Planning errors, missing gaps or no usable queries route to generation using the evidence already collected.
+
+Traditional RAG remains callable without LangGraph. The graph calls the same answer_from_hits function once, assigning IDs after deduplication and checking citations without an additional search. Final generation errors remain visible to the caller. The ephemeral trace contains node names, elapsed milliseconds, routing outcomes and executed searches. It excludes raw planner responses, evidence bodies and hidden reasoning. No checkpoint or background sync is used.

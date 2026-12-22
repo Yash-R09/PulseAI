@@ -10,6 +10,11 @@ def ask(question, store, top_k=3, *, repository=None):
             hits = store.search(question, top_k)
         else:
             hits = store.search(question, top_k, repository=repository)
+    return answer_from_hits(question, hits)
+
+
+def answer_from_hits(question, hits):
+    """Generate and validate once, without another retrieval."""
     sources = [{**hit, "id": f"S{i}"} for i, hit in enumerate(hits, 1)]
     if not sources:
         return {"answer": INSUFFICIENT, "sources": [], "citations": []}
