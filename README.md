@@ -39,3 +39,26 @@ Run the setup above, then use PowerShell from the repository root. If you have n
 Ask "When is the code freeze?" and type exit to quit. Each question sends the question and up to three retrieved passages to Gemini and may consume quota. Only use documents you can share. The CLI maps citations such as [S1] to source chunks. Check the cited text for accuracy.
 
 Run .\.venv\Scripts\python.exe -m unittest discover -s tests for offline tests. Gemini responses are mocked.
+
+## Preview GitHub data
+
+From the project root in PowerShell, run this small read-only preview.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m backend.demo_github Yash-R09/PulseAI --pages 1 --per-page 5
+~~~
+
+Replace Yash-R09/PulseAI with any OWNER/REPO. Public repositories need no credentials. For authorized access, set GITHUB_TOKEN in the process environment through your secret manager. This connector does not load .env. Avoid sharing CLI output containing private repository data.
+
+The CLI prints JSON for issues, pull requests and milestones across all states. It defaults to one page of five items per endpoint. Choose 1 to 10 pages and 1 to 100 items per page. GitHub includes pull requests in issue pages, so filtering can leave fewer issues than requested. The preview does not sync to ChromaDB or call Gemini.
+
+## Incremental GitHub sync
+
+Run from the project root in PowerShell. The first command uses fictional records in a temporary database. The second reads GitHub and persists data locally.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m backend.demo_sync
+.\.venv\Scripts\python.exe -m backend.ingestion.sync Yash-R09/PulseAI --pages 3
+~~~
+
+Use OWNER/REPO and 1 to 10 pages of 100 records per type. Public access needs no token. The model must be cached for offline demos. Each run fetches bounded snapshots and reports inserted, updated, skipped and deleted sources plus newly embedded chunks. A partial fetch can update returned records but keeps unseen ones. GitHub data lives in github_minilm_v1 under the ignored Chroma directory. The Beacon CLI continues to query only static documents.

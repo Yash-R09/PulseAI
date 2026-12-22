@@ -5,10 +5,12 @@ from .retriever import DOCUMENTS, Retriever
 
 
 class VectorStore:
+    collection_name = "beacon_minilm_v1"
+
     def __init__(self, path=DOCUMENTS.parent / "chroma"):
         self.client = chromadb.PersistentClient(path=str(path))
         self.collection = self.client.get_or_create_collection(
-            name="beacon_minilm_v1",
+            name=self.collection_name,
             embedding_function=None,
             configuration={"hnsw": {"space": "cosine"}},
         )
@@ -42,7 +44,7 @@ class VectorStore:
             hits.append({
                 "chunk_id": chunk_id,
                 "text": result["documents"][0][i],
-                "source": result["metadatas"][0][i]["source"],
+                **result["metadatas"][0][i],
                 "score": 1 - result["distances"][0][i],
             })
         return hits

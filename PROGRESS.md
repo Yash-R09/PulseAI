@@ -25,3 +25,15 @@
 - [x] Added Gemini generation, evidence prompts, citation checks, CLI and configuration template.
 - [x] Passed 15 offline tests. A separate cached MiniLM and Chroma check mapped mocked [S1] to deadlines.md#1.
 - [ ] Verify a live answer when Gemini credentials and network access are available.
+
+## Read-only GitHub connector
+
+- [x] Added bounded issue, pull request and milestone previews with stable IDs, metadata and optional token authentication.
+- [x] Passed all 21 offline tests, including six mocked GitHub tests covering pagination, filtering, CLI output, authentication, limits and failures.
+- [ ] Run the public preview from README.md on a network-enabled machine. The connectivity check to api.github.com returned WinError 10013.
+- [x] Implemented incremental GitHub indexing and tested scoped cleanup, partial snapshots, failures and vector reuse.
+
+## Incremental sync verification
+
+- [x] All 28 offline tests passed. Cached MiniLM demo inserted three sources with four embeddings. After reopening, one source each was inserted, updated, skipped and deleted with two new embeddings.
+- [ ] Verify a real GitHub sync with network access using the README command.

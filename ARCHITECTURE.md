@@ -37,3 +37,17 @@ The CLI reopens the local Chroma collection. Each question gets an independent s
 The result contains answer, sources (including text, score, source filename, chunk ID and request ID) and deduplicated citations. Unknown or malformed bracket references and uncited answers other than the fixed abstention are rejected. Membership checks cannot establish factual correctness or whether a passage supports a claim.
 
 Empty retrieval skips generation. The client makes one attempt with a 30-second timeout. Rate limits and other SDK failures produce safe messages without raw exception details. Credentials stay local to the ignored project .env or environment and are excluded from prompts.
+
+## GitHub REST connector
+
+GitHubConnector uses the existing HTTPX client for GET requests on api.github.com. Each fetch requests all states, defaults to three pages of 30 items and stops at the configured cap or when the next link disappears. The page cap applies before filtering pull requests from issues. A bounded preview may omit older records.
+
+Only the presence of a next link matters. Reconstructing URLs on the fixed host and disabling redirects keeps optional bearer credentials on that host. Requests use a 10-second HTTPX timeout. Failures raise sanitized GitHubError messages without returning a partial batch or retrying rate limits.
+
+Stable source IDs combine github, record type and GitHub numeric ID. Repository-local numbers remain separate. Preserve raw labels and milestone metadata, map milestone descriptions to body and keep merged_at separate from open or closed status. Retrieved content is untrusted. The connector has no database, generation or tool execution responsibilities.
+
+## Incremental GitHub indexing
+
+GitHubStore shares Chroma storage with the baseline but uses a separate cosine collection. Each chunk carries the lowercase repository, type, original URL, status, title, number and timestamps. IDs combine repository, GitHub type and database ID with a one-based chunk position. SHA-256 hashes cover whitespace-normalized searchable text and individual chunks. Metadata-only updates reuse vectors. Shortened records lose obsolete positions after upserts.
+
+All three REST reads finish before writes. Reconciliation is scoped by repository and type. Only a short first page without links or a terminal subsequent page with a previous link and no next or last link confirms completeness. A full single page without links is deliberately inconclusive. Duplicate IDs suppress pruning. The API supplies paginated reads rather than a transactional snapshot. Concurrent changes can shift pages. Run one writer at a time. Chroma writes across records are not atomic, so rerun after interruption.
