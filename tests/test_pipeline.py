@@ -52,6 +52,16 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises(GenerationError):
             ask("When?", self.store)
 
+    def test_citations_alone_require_repair_then_fallback(self):
+        for text in ("[S1]", " **[S1]**, [S2]. "):
+            with self.assertRaises(CitationError):
+                validate(text, [{"id": "S1"}, {"id": "S2"}])
+        self.send.return_value.text = "[S1]"
+        result = ask("When?", self.store)
+        self.assertEqual(self.send.call_count, 2)
+        self.assertEqual(result["mode"], "fallback")
+        self.assertIn("dates.md", result["answer"])
+
     def test_missing_settings(self):
         for name in ("GEMINI_API_KEY", "GEMINI_MODEL"):
             with patch.dict("os.environ", {name: ""}), self.assertRaises(GenerationError):

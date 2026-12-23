@@ -18,7 +18,7 @@
 
 - [ ] Establish retrieval and citation evaluations with the fictional documents.
 - [x] Integrated opt-in MCP transport for LangGraph GitHub reads.
-- [ ] Add persistent memory, guardrails and observability.
+- [ ] Extend guardrails and observability.
 
 ## Traditional RAG
 
@@ -94,3 +94,13 @@
 - [x] All 83 offline tests passed. Real local SDK subprocesses with mocked GitHub HTTP verified issue lookup, two list calls in one session and rejection of altered discovery. Failure tests covered timeouts, disconnects, malformed arguments and mismatched repository data. pip check passed.
 - [x] One user-reported direct-mode execution took 4.49 seconds. It returned five open issues and three milestones with valid citations.
 - [x] One user-reported MCP-mode execution took 5.83 seconds. It returned five open issues and three milestones with valid citations. These observations do not establish a general timing difference.
+
+## SQLite memory
+
+- [x] Committed verified LangGraph MCP integration separately as db3a40c.
+- [x] Added bounded repository/session turn summaries, deterministic follow-up resolution, explicit repository preferences and the interactive backend.demo_chat CLI.
+- [x] Passed 91 offline tests and pip check. Verified persistence after reopening SQLite, session and repository isolation, pruning, deletion and a follow-up using real local MCP pipes with mocked GitHub data. A separate two-session CLI smoke test confirmed preference sharing and empty history in a fresh session.
+- [x] User verified live reference resolution, session isolation, persistent preferences and preference deletion.
+- [x] Reproduced citation-only output offline with a planner stop and a mocked citation-only answer. Compact display printed the supplied answer unchanged. The original live planner decision was not captured.
+- [x] Required fresh live single-issue status checks and rejected citation-only answers. All 93 offline tests passed, including the exact compact B-21 conversation over local MCP with a mocked change from open to closed.
+- [x] Live memory verification succeeded. The compact follow-up "Is it still open?" resolved to B-21 and retrieved the open status of GitHub issue #5. Session isolation, preference persistence and deletion also worked.

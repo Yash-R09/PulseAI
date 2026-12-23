@@ -109,8 +109,18 @@ class ToolTests(unittest.TestCase):
         wrong = dict(LOOKUP, arguments={"reference": "#21"})
         self.send.side_effect = [plan(wrong), SimpleNamespace(text="Snapshot [S1]")]
         result = ask_agent("B-21 status?", self.store, REPO)
-        self.assertEqual(result["retrieval_count"], 1)
-        self.get.assert_not_called()
+        self.assertEqual(result["retrieval_count"], 2)
+        self.assertEqual(result["executed"][-1].arguments.reference, "B-21")
+        self.assertIn("#5", result["final_answer"])
+
+    def test_status_lookup_failure_cannot_reuse_snapshot(self):
+        self.store.search.return_value = [{"repository": REPO, "chunk_id": "old", "text": "B-21 open"}]
+        self.get.side_effect = httpx.TimeoutException("timeout")
+        self.send.side_effect = [plan()]
+        result = ask_agent("Is B-21 still open?", self.store, REPO)
+        self.assertIn("Could not verify B-21 live", result["final_answer"])
+        self.assertEqual(result["citations"], [])
+        self.assertEqual(result["retrieval_count"], 2)
 
     def test_invalid_plan_never_dispatches(self):
         self.send.side_effect = [plan(dict(OPEN, arguments={"repository": "other/repo"})),

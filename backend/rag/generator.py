@@ -36,7 +36,7 @@ def settings():
     return key, model
 
 
-def generate(question, sources, *, repair=None):
+def generate(question, sources, *, repair=None, detail=None):
     fields = ("id", "text", "repository", "source_type", "title", "status", "synced_at", "url",
               "origin", "retrieved_at", "complete", "updated_at", "number",
               "reference", "closed_at", "due_on", "due_precision")
@@ -45,6 +45,10 @@ def generate(question, sources, *, repair=None):
     prompt = json.dumps({"question": question, "allowed_ids": ids, "evidence": evidence},
                         ensure_ascii=False)
     rules = RULES + " Valid citation tokens: " + " ".join(f"[{key}]" for key in ids)
+    if detail == "concise":
+        rules += " Use concise wording while covering every requested fact and citation."
+    elif detail == "detailed":
+        rules += " Include relevant supporting details from the supplied evidence with citations."
     if repair:
         rules += (f" The last attempt failed validation ({repair}). Rebuild the answer "
                   "from this same evidence. Cite each supported fact with the matching "

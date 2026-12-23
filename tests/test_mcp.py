@@ -254,3 +254,45 @@ class AgentMCPTests(unittest.TestCase):
         with self.assertRaisesRegex(client.MCPFailure, "scope_mismatch"):
             client.validate_result({"repository": "org/demo", "records": [row]},
                                    "org/demo", "get_issue_by_reference")
+
+    def test_conversation_followup_uses_fresh_mcp_session(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from backend.agent.graph import Plan
+        from backend.demo_chat import chat
+        from backend.memory.store import MemoryStore
+
+        folder = self.enterContext(TemporaryDirectory())
+        memory = MemoryStore("org/demo", "chat", path=Path(folder) / "chat.db")
+        self.addCleanup(memory.close)
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from backend.demo_chat import display
+
+        memory.set_preference("detail", "concise")
+        memory.set_preference("sources", "compact")
+        self.planner.side_effect = [
+            Plan(missing_evidence=["status"], calls=[
+                {"name": "get_issue_by_reference", "arguments": {"reference": "B-21"}}]),
+            Plan(missing_evidence=[], calls=[]),
+        ]
+        params = client.server_parameters()
+        params.args = ["-c", FIXTURE]
+        with patch.object(client, "server_parameters", return_value=params), \
+             patch("backend.rag.pipeline.generate", return_value="[S1]") as generate:
+            _, first = chat(memory, self.store, "Check the current status of B-21.", "mcp")
+            self.assertIn("open [S1]", first["final_answer"])
+            # The issue closes between turns. Reusing the first answer would be wrong.
+            params.args = ["-c", FIXTURE.replace("'state': 'open'", "'state': 'closed'")]
+            resolved, result = chat(memory, self.store, "Is it still open?", "mcp")
+        self.assertEqual(resolved, "Is B-21 still open?")
+        output = StringIO()
+        with redirect_stdout(output):
+            display(result, memory.preferences())
+        self.assertIn("B-21 matches GitHub issue #5, which is closed [S1].", output.getvalue())
+        self.assertIn("[S1] https://github.com/org/demo/issues/5", output.getvalue())
+        self.assertEqual(self.calls(result)[1]["transport"], "mcp")
+        self.assertEqual(result["retrieval_count"], 2)
+        self.assertEqual(result["citations"], ["S1"])
+        self.assertEqual(result["evidence"][0]["origin"], "live")
+        generate.assert_not_called()

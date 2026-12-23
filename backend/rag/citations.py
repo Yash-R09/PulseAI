@@ -43,6 +43,8 @@ def validate(answer, sources):
         raise CitationError("Citation outside the evidence set.", "unknown_citation")
     if not references and answer != INSUFFICIENT:
         raise CitationError("No citations supplied.", "missing_citation")
+    if references and not any(char.isalnum() for char in remaining):
+        raise CitationError("Citations supplied without an answer.", "missing_answer")
     return list(dict.fromkeys(references))
 
 

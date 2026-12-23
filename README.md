@@ -176,3 +176,68 @@ $q = "Check the current GitHub status of B-21. Which issue number matches it?"
 ~~~
 
 Each command includes the traditional local RAG preview and may consume Gemini quota. Direct is the default. The trace uses local for semantic search, then direct or mcp for live reads. Compare record URLs, statuses, due dates, completeness and citations. Citation numbers are local to each answer. The first MCP read includes startup and discovery time. An unavailable MCP session never retries through direct HTTP. Check the error code and confirm the server scope matches the repository argument. PULSE_MCP_REPOSITORY does not replace GITHUB_TOKEN.
+
+## Local conversational memory
+
+From the project root in PowerShell, configure Gemini as above. For a private repository set GITHUB_TOKEN in the current shell. Sync first if you do not already have a snapshot.
+
+~~~powershell
+$env:PULSE_MCP_REPOSITORY = "Yash-R09/Beacon-Workspace"
+$env:GITHUB_TOKEN = gh auth token --hostname github.com
+.\.venv\Scripts\python.exe -m backend.ingestion.sync $env:PULSE_MCP_REPOSITORY
+.\.venv\Scripts\python.exe -m backend.demo_chat $env:PULSE_MCP_REPOSITORY --session beacon-a --mode mcp --window 6
+~~~
+
+Try these lines in the interactive CLI.
+
+~~~text
+/set detail concise
+/set sources compact
+Check the current GitHub status of B-21. Which issue number matches it?
+Is it still open?
+/history
+/exit
+~~~
+
+Repeat the same launch command to resume beacon-a. Start a different session to confirm separate history and shared repository preferences.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m backend.demo_chat $env:PULSE_MCP_REPOSITORY --session beacon-b --mode mcp
+~~~
+
+~~~text
+/history
+/prefs
+/get detail
+Is it still open?
+/forget detail
+/forget sources
+/prefs
+/exit
+~~~
+
+Use a fresh session name for the empty-history check. Replace --mode mcp with --mode direct to use direct reads. The CLI prints a rewritten question when it resolves a follow-up. Ambiguous references prompt for clarification. Try "What about B-17?" after a status question or "Show them again" after listing open issues and milestones.
+
+| Command | Effect |
+|---|---|
+| /set detail concise or /set detail detailed | Adjust Gemini wording. Deterministic lists and status answers keep their required facts. |
+| /set sources compact or /set sources full | Show citation URLs alone or include titles and freshness timestamps. |
+| /prefs and /get NAME | List repository preferences or look up one. |
+| /forget NAME | Delete one preference across sessions of this repository. |
+| /history and /clear | Show or clear structured turn summaries for this repository and session only. |
+| /help and /exit | Show controls or close the conversation. |
+
+SQLite stores up to six turn summaries by default. Choose --window 1 through 50. Lowering the window discards older summaries in that session. The ignored database is backend/data/memory/conversations.sqlite3. It is local and unencrypted. Session labels organize one user's conversations and provide no authentication. Use non-sensitive labels and never paste credentials. Rewritten questions and current evidence can go to Gemini.
+
+### Checking a follow-up in compact mode
+
+In the chat CLI, enter each line separately.
+
+```text
+/set detail concise
+/set sources compact
+Check the current status of B-21.
+Is it still open?
+```
+
+The second question resolves to "Is B-21 still open?" Each turn checks GitHub again. A unique, complete match produces a sentence with the issue number, current status and citation, followed by the source URL. Compact mode hides extra source metadata only. If verification fails, the CLI says so.

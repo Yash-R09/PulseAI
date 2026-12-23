@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from backend.agent.tools import TOOLS, ToolCall, dispatch
 from backend.agent.state import WorkflowState
+from backend.memory.rewrite import REFERENCE
 from backend.mcp.client import MCPFailure, RequestClient
 from backend.rag.generator import GenerationError, INSUFFICIENT, request_text
 from backend.rag.citations import final_sources, label, prefer_live, result_for, validate
@@ -131,22 +132,19 @@ def render_lists(sources, kinds, question):
     return result_for("\n".join(lines), sources, mode="partial" if incomplete else "structured_list")
 
 
-def direct_issue(state):
-    """Only short-circuit questions limited to one resolved identity and status."""
-    matches = [h for h in state["evidence"] if h.get("reference") and h.get("complete")]
-    if len(matches) != 1 or len(state["executed"]) != 2:
+def status_reference(question):
+    """Recognize a simple status or identity request for exactly one issue."""
+    question = question.casefold()
+    refs = set(REFERENCE.findall(question))
+    if len(refs) != 1:
         return None
-    hit = matches[0]
-    question = state["question"].casefold()
-    ref = hit["reference"].casefold()
-    if not re.search(r"(?<![\w-])" + re.escape(ref) + r"(?![\w-])", question):
-        return None
+    ref = refs.pop()
     words = set(re.findall(r"\w+", question.replace(ref, "")))
     allowed = set(("check tell me please what which is the current github live status state of "
                    "issue number matches match it and open closed for does this its s has been "
-                   "now still lookup look up find confirm give corresponding to show id").split())
+                   "now currently still lookup look up find confirm give corresponding to show id").split())
     if words <= allowed and words.intersection({"status", "state", "open", "closed", "number"}):
-        return hit
+        return ref.upper()
     return None
 
 
@@ -154,7 +152,7 @@ def issue_fact(hit, citation):
     return f"{hit['reference']} matches GitHub issue #{hit['number']}, which is {hit['status']} [{citation}]."
 
 
-def build_graph(store, mcp_client=None):
+def build_graph(store, mcp_client=None, *, detail=None):
     def retrieve(state: WorkflowState):
         start = perf_counter()
         initial = state["retrieval_count"] == 0
@@ -234,7 +232,12 @@ def build_graph(store, mcp_client=None):
             diagnostic = {"category": category, "after_calls": state["retrieval_count"]}
             outcome = "planner_failed"
         required = required_lists(state["question"])
-        if required:
+        ref = status_reference(state["question"])
+        if ref:
+            diagnostic["planner_outcome"] = outcome
+            pending = [ToolCall(name="get_issue_by_reference", arguments={"reference": ref})]
+            outcome = "required_live"
+        elif required:
             attempted = {call.name for call in state["executed"]}
             names = [LIST_TOOLS[k] for k in required if LIST_TOOLS[k] not in attempted]
             diagnostic["planner_outcome"] = outcome
@@ -246,7 +249,15 @@ def build_graph(store, mcp_client=None):
         start = perf_counter()
         hits = state["evidence"]
         partial = [h for h in hits if h.get("complete") is False and h["source_type"] == "summary"]
-        resolved = direct_issue(state)
+        ref = status_reference(state["question"])
+        matches = [h for h in hits if ref and h.get("reference") == ref
+                   and h.get("origin") == "live" and h.get("complete")
+                   and h.get("source_type") == "issue" and h.get("status") in ("open", "closed")]
+        resolved = matches[0] if len(matches) == 1 else None
+        if ref and not resolved:
+            return {"final_answer": f"Could not verify {ref} live. Check GitHub access or supply a unique issue number.",
+                    "citations": [], "evidence": [],
+                    "trace": state["trace"] + [event("generate", start, mode="unavailable")]}
         sources = final_sources([resolved] if resolved else hits)
         kinds = required_lists(state["question"])
         if resolved:
@@ -264,7 +275,7 @@ def build_graph(store, mcp_client=None):
             result = result_for(answer, sources, mode="partial")
         else:
             try:
-                result = answer_from_sources(state["question"], sources)
+                result = answer_from_sources(state["question"], sources, detail=detail)
             except GenerationError:
                 if not any(h.get("reference") for h in hits):
                     raise
@@ -293,7 +304,9 @@ def build_graph(store, mcp_client=None):
             if missing and state["rounds"] < MAX_ROUNDS and state["retrieval_count"] < MAX_CALLS:
                 return "plan"
             return "generate"
-        if direct_issue(state):
+        if status_reference(state["question"]):
+            if state["rounds"] == 0 and state["retrieval_count"] < MAX_CALLS:
+                return "plan"
             return "generate"
         if not state["evidence"] or state["rounds"] >= MAX_ROUNDS or state["retrieval_count"] >= MAX_CALLS:
             return "generate"
@@ -313,7 +326,7 @@ def build_graph(store, mcp_client=None):
     return graph.compile()
 
 
-def ask_agent(question, store, repository, *, mode="direct"):
+def ask_agent(question, store, repository, *, mode="direct", detail=None):
     if mode not in ("direct", "mcp"):
         raise ValueError("Choose direct or mcp mode.")
     if len(question.strip()) > 1000:
@@ -329,7 +342,7 @@ def ask_agent(question, store, repository, *, mode="direct"):
     client = RequestClient(initial["repository"]) if mode == "mcp" else None
     shutdown_error = False
     try:
-        result = build_graph(store, client).invoke(initial)
+        result = build_graph(store, client, detail=detail).invoke(initial)
     finally:
         if client is not None:
             try:

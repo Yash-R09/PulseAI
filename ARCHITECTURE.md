@@ -117,3 +117,19 @@ RequestClient opens the standalone SDK client lazily on the first MCP read. An A
 Before invoking a read, the client checks the validated tool arguments, configured repository and exact discovered allowlist. On return it checks the envelope and row repository, identifiers, live origin, retrieval time presence, record type and canonical GitHub URLs. Invalid batches are rejected before evidence merging. Startup, discovery, timeout, disconnect and scope failures disable further MCP traffic for this request. A tool-level error can still permit the other approved read on the same session. No direct retry is allowed. Initialization and discovery share a 15-second timeout, individual calls have a 40-second timeout and standalone demos retain the 45-second outer timeout.
 
 Per-call trace entries carry transport, elapsed milliseconds, success and sanitized error code. First-call timing includes process startup. No trace includes raw protocol errors or authorization headers.
+
+## SQLite conversation context
+
+MemoryStore binds a normalized repository and a digest of a case-sensitive local session label. The label is an organizational key for a single user, with no authentication or access control. SQLite lives outside Chroma under the Git-ignored backend/data/memory directory. The standard library provides storage without a new dependency.
+
+Each completed turn retains a fixed intent and up to eight validated references or known topics from the user's resolved question. The database has no free-text question, answer, credential, tool payload or retrieved instruction column. Entries are pruned on open and insertion within the repository/session scope. The configurable window is 1 to 50 turns, default 6. The history is a summary rather than a transcript.
+
+Deterministic rewriting resolves common pronouns, repeated list requests and explicit follow-up issue keys. Missing or ambiguous context asks for clarification. Every resolved question enters the existing agent as a fresh request with unchanged transport, repository scope, budgets and citation checks. Memory records never become evidence. A previous status cannot establish a current fact.
+
+Only explicit CLI commands write or remove preferences. Repository-wide settings are limited to detail (concise/detailed) and sources (compact/full). Detail selects a fixed generation style, including during citation repair. Sources affects local display only. Clearing a session leaves preferences intact. Forgetting a preference is independent of turn pruning.
+
+### Single-issue status checks
+
+After reference resolution, simple identity or status questions with one issue key or number require one live lookup through the configured transport, even after an empty local search or planner stop. The lookup uses the reference in the question and counts against the existing budget. Only a unique match from a complete live scan supplies the deterministic answer. Missing, ambiguous, partial or failed results leave the status unverified. Compound questions retain normal planning.
+
+Citation validation rejects responses containing only citation tokens, whitespace and punctuation. Generated responses use the existing single repair attempt and evidence fallback. The compact display setting only changes source metadata.

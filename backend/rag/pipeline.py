@@ -32,19 +32,20 @@ def validate_generated(answer, sources):
     return references
 
 
-def answer_from_sources(question, sources):
+def answer_from_sources(question, sources, *, detail=None):
     """One generation and at most one citation repair against the same source list."""
     if not sources:
         return result_for(INSUFFICIENT, sources)
 
     diagnostics = {"mode": "generated"}
-    answer = generate(question, sources)
+    style = {"detail": detail} if detail else {}
+    answer = generate(question, sources, **style)
     try:
         references = validate_generated(answer, sources)
     except CitationError as exc:
         diagnostics = {"mode": "repaired", "citation_error": exc.category}
         try:
-            answer = generate(question, sources, repair=exc.category)
+            answer = generate(question, sources, repair=exc.category, **style)
             references = validate_generated(answer, sources)
         except GenerationError as repair_error:
             result = fallback(sources, repair_error.category)
