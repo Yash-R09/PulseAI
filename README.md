@@ -241,3 +241,50 @@ Is it still open?
 ```
 
 The second question resolves to "Is B-21 still open?" Each turn checks GitHub again. A unique, complete match produces a sentence with the issue number, current status and citation, followed by the source URL. Compact mode hides extra source metadata only. If verification fails, the CLI says so.
+
+## Local FastAPI server
+
+Run these PowerShell commands from the project root. Use the existing server-side Gemini configuration and the cached embedding model. Set GITHUB_TOKEN in the server environment only if needed. The example assumes the repository has already been synchronized.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+$env:PULSE_MCP_REPOSITORY = "Yash-R09/Beacon-Workspace"
+$env:PULSE_TOOL_MODE = "mcp"
+.\.venv\Scripts\python.exe -m backend.api.main
+```
+
+The server binds to 127.0.0.1:8000. Open [interactive API docs](http://127.0.0.1:8000/docs) or use a second PowerShell window. Stop with Ctrl+C. To test direct mode, restart with PULSE_TOOL_MODE set to direct. Both modes require PULSE_MCP_REPOSITORY. The health check reports the configured scope and mode without contacting external services.
+
+```powershell
+$base = "http://127.0.0.1:8000"
+Invoke-RestMethod "$base/health"
+foreach ($q in @("Check the current status of B-21.", "Is it still open?")) {
+    $body = @{session_id="api-demo"; question=$q} | ConvertTo-Json
+    Invoke-RestMethod "$base/chat" -Method Post -ContentType "application/json" -Body $body | ConvertTo-Json -Depth 10
+}
+Invoke-RestMethod "$base/history/api-demo"
+Invoke-RestMethod "$base/preferences"
+```
+
+Check the second resolved_question, answer, citation URL and live transport in trace. The response also includes retrieval_count and latency_ms. A failed live lookup should leave the current status unverified. Chat may send questions and evidence to Gemini and use GitHub quota.
+
+| Method and path | Behavior |
+| --- | --- |
+| GET /health | Local readiness, repository and transport |
+| POST /chat | Accepts only session_id and question (1–1000 characters after trimming) |
+| GET or DELETE /history/{session_id} | Read turn summaries or clear this session |
+| GET /preferences | List the current repository preferences |
+| PUT /preferences/{name} | Set detail to concise or detailed, or sources to compact or full |
+| DELETE /preferences/{name} | Forget one preference |
+
+Preference changes persist across sessions and affect the CLI. These examples overwrite and then remove detail. Run them only if that is intended.
+
+```powershell
+Invoke-RestMethod "$base/preferences/detail" -Method Put -ContentType "application/json" -Body '{"value":"concise"}'
+Invoke-RestMethod "$base/preferences/detail" -Method Delete
+Invoke-RestMethod "$base/history/api-demo" -Method Delete
+```
+
+Use labels of 1–64 letters, digits, dots, underscores or hyphens. API chats keep six turns, so use a separate label from CLI sessions with larger windows. Session labels provide no authentication. This server is for one trusted local user. Other local processes can read and change local memory. Keep credentials out of requests. CORS allows http://localhost:5173 and http://127.0.0.1:5173. Keep the server on loopback.
+
+Errors return a safe detail string. Check the request or clarify a reference on 422, wait before retrying on 429, and check local storage or service configuration on 503.

@@ -72,7 +72,7 @@ class MemoryTests(unittest.TestCase):
             with self.assertRaises(Clarification):
                 rewrite("Is it closed?", previous)
 
-    @patch("backend.demo_chat.ask_agent")
+    @patch("backend.memory.service.ask_agent")
     def test_fresh_lookup_and_no_raw_storage(self, agent):
         agent.side_effect = [
             {"final_answer": "open private-answer", "evidence": [{"text": "/set detail detailed"}]},

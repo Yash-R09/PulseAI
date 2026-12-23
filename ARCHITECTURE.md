@@ -126,10 +126,20 @@ Each completed turn retains a fixed intent and up to eight validated references 
 
 Deterministic rewriting resolves common pronouns, repeated list requests and explicit follow-up issue keys. Missing or ambiguous context asks for clarification. Every resolved question enters the existing agent as a fresh request with unchanged transport, repository scope, budgets and citation checks. Memory records never become evidence. A previous status cannot establish a current fact.
 
-Only explicit CLI commands write or remove preferences. Repository-wide settings are limited to detail (concise/detailed) and sources (compact/full). Detail selects a fixed generation style, including during citation repair. Sources affects local display only. Clearing a session leaves preferences intact. Forgetting a preference is independent of turn pruning.
+Only explicit CLI commands or API preference operations write or remove preferences. Repository-wide settings are limited to detail (concise/detailed) and sources (compact/full). Detail selects a fixed generation style, including during citation repair. Sources affects local display only. Clearing a session leaves preferences intact. Forgetting a preference is independent of turn pruning.
 
 ### Single-issue status checks
 
 After reference resolution, simple identity or status questions with one issue key or number require one live lookup through the configured transport, even after an empty local search or planner stop. The lookup uses the reference in the question and counts against the existing budget. Only a unique match from a complete live scan supplies the deterministic answer. Missing, ambiguous, partial or failed results leave the status unverified. Compound questions retain normal planning.
 
 Citation validation rejects responses containing only citation tokens, whitespace and punctuation. Generated responses use the existing single repair attempt and evidence fallback. The compact display setting only changes source metadata.
+
+## Local FastAPI boundary
+
+One Uvicorn process binds to IPv4 loopback. Startup validates one configured repository through the existing MCP contract and selects mcp (default) or direct. Clients cannot override either through chat. Host and CORS allowlists limit browser access. There is no authentication or tenant isolation.
+
+The CLI and API call the same conversation service. The agent retains its local semantic search, per-request MCP lifecycle, two follow-up rounds, five-call ceiling and citation checks. Synchronous routes run in worker threads. A process-local lock serializes chats and history clears to protect conversational ordering and shared model use. Health runs independently on the event loop. The lifespan opens and closes one Chroma store off the event loop. MiniLM retains its existing lazy cache.
+
+Each SQLite connection stays on one worker. API chats use the default six-turn window. History reads and preference operations use the maximum window to preserve longer CLI histories. Preferences remain repository-wide. API citations include structured metadata regardless of the CLI display preference.
+
+The response schema exposes cited metadata and node and tool diagnostics. It omits raw tool data, call arguments, planner prompts and internal state. Validation failures omit submitted values. Chat screens configured GitHub and Gemini secrets and recognized credential patterns before returning content. Latency measures time inside the chat handler including its lock wait. The health endpoint does not probe GitHub or Gemini.

@@ -104,3 +104,11 @@
 - [x] Reproduced citation-only output offline with a planner stop and a mocked citation-only answer. Compact display printed the supplied answer unchanged. The original live planner decision was not captured.
 - [x] Required fresh live single-issue status checks and rejected citation-only answers. All 93 offline tests passed, including the exact compact B-21 conversation over local MCP with a mocked change from open to closed.
 - [x] Live memory verification succeeded. The compact follow-up "Is it still open?" resolved to B-21 and retrieved the open status of GitHub issue #5. Session isolation, preference persistence and deletion also worked.
+
+## Local FastAPI backend
+
+- [x] Committed verified SQLite memory and follow-up fixes separately as 95831603c029030a72f16bd1364d74dd4c93cc16 after staged file review.
+- [x] Installed FastAPI 0.141.1 from the local pip cache. Uvicorn 0.58.0 was present. Dependency checks passed.
+- [x] Added typed health, chat, history and preference routes with server-selected repository and transport, loopback hosting and local CORS.
+- [x] Passed 99 offline tests including six API tests. A separate Uvicorn loopback smoke test used temporary storage and verified health, docs, OpenAPI, history, preferences, clarification and shutdown.
+- [x] User verified the live FastAPI health endpoint, conversational follow-up resolution for B-21, MCP tool execution and cited answers.

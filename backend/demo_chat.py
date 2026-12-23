@@ -1,12 +1,10 @@
 """Interactive, repository-scoped local conversation."""
 import argparse
 from contextlib import closing
-import re
 import sqlite3
 
-from backend.agent.graph import ask_agent
+from backend.memory.service import chat
 from backend.ingestion.sync import GitHubStore
-from backend.memory.rewrite import rewrite, summarize
 from backend.memory.store import MemoryStore
 from backend.rag.generator import GenerationError
 
@@ -36,16 +34,6 @@ def command(memory, line):
             return "Cleared this session in this repository."
         case _:
             return HELP
-
-
-def chat(memory, store, question, mode):
-    if re.search(r"(?i)gh[pousr]_|github_pat_|AIza|bearer\s|(?:password|token|api[_ -]?key)\s*[:=]|PRIVATE KEY", question):
-        raise ValueError("Remove credentials before asking a question.")
-    resolved = rewrite(question, memory.history())
-    result = ask_agent(resolved, store, memory.repository, mode=mode,
-                       detail=memory.preferences().get("detail"))
-    memory.remember(*summarize(resolved))
-    return resolved, result
 
 
 def display(result, preferences):
