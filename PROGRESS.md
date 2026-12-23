@@ -79,3 +79,10 @@
 - [x] Added a baseline preview notice and checks for generated application instruction echoes.
 - [x] All 67 offline tests and pip check passed. Regression cases cover each list individually, both together, failed and partial reads, an empty snapshot, and planner discretion on complex questions.
 - [x] One observed live execution reported by the user. Required live routing overrode the planner stop. The agent returned 5/5 open issues and 3/3 milestones with valid citations in 4.12 seconds. This is a single observation.
+
+## 23 December 2026 | Local MCP
+
+- [x] Committed the verified agentic tools and reliability milestone as ab24d4b.
+- [x] Added independent stdio server and client modules using official MCP SDK 2.0.0. Reused the three repository-scoped GitHub reads without changing LangGraph.
+- [x] Passed 74 offline tests and pip check. Seven MCP tests include actual subprocess round trips with mocked GitHub HTTP, schema checks, scope rejection, environment filtering, timeouts, startup errors and sanitized API failures.
+- [x] User-reported live standalone MCP verification. B-21 resolved to open issue #5. Complete scans returned five open issues and three milestones with source metadata.

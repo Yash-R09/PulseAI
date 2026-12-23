@@ -121,3 +121,36 @@ Only use repositories whose contents you can send to Gemini. Questions and tool 
 ~~~
 
 The traditional answer previews local matches. For this question the agent trace should show semantic_search, list_open_issues and list_milestones. The required_live decision takes precedence over a planner_outcome of stop. Complete results use structured_list. Check for partial or unavailable before relying on a list. Missing results do not imply zero records. A calendar date alone cannot confirm an exact rollout time.
+
+## Local read-only MCP demo
+
+Use Python 3.12 and PowerShell from the project root. The client starts and closes its own server subprocess over stdio. No second terminal, model, sync or Gemini credentials are needed.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+$env:PULSE_MCP_REPOSITORY = "Yash-R09/Beacon-Workspace"
+~~~
+
+For a private repository, use an account with read access. If GITHUB_TOKEN is already configured, skip this step. For unauthenticated public access leave GITHUB_TOKEN unset.
+
+~~~powershell
+$env:GITHUB_TOKEN = gh auth token --hostname github.com
+~~~
+
+Each run initializes a session, prints the three discovered tools and invokes the selected tool. Start with the first command to check the live issue number, status and URL.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m backend.mcp.client get_issue_by_reference --reference B-21
+.\.venv\Scripts\python.exe -m backend.mcp.client list_open_issues
+.\.venv\Scripts\python.exe -m backend.mcp.client list_milestones
+~~~
+
+Use --reference "#5" for an explicit issue number. Omit the tool to default to list_open_issues. Review complete and observed in the returned summaries. The existing bounded tools include at most ten detail rows. Never interpret an incomplete scan as an exhaustive list.
+
+For a separate local MCP host, configure the project virtual environment Python executable with arguments -m backend.mcp.server, the project root as its working directory and the same server environment. The repository is fixed at server startup. Do not run the files by path because the local package directory shares the SDK name.
+
+Offline protocol tests use a real SDK client and server with mocked HTTP.
+
+~~~powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_mcp.py -v
+~~~
