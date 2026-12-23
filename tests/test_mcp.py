@@ -117,3 +117,140 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(client, "server_parameters", return_value=self.child("import time; time.sleep(30)")):
             with self.assertRaisesRegex(client.DemoError, "timed out"):
                 await client.run_demo("list_open_issues", {}, timeout=0.5)
+
+class AgentMCPTests(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import Mock
+        from backend.agent.graph import Plan, ask_agent
+        self.ask = ask_agent
+        self.enterContext(patch.dict(os.environ, {
+            SCOPE: "Org/Demo", "GITHUB_TOKEN": "test-token", "GEMINI_API_KEY": "dummy",
+        }))
+        self.store = Mock()
+        self.store.search.return_value = [
+            {"repository": "org/demo", "text": "stale", "chunk_id": "local",
+             "url": "https://github.com/org/demo/issues/5"},
+        ]
+        self.planner = self.enterContext(patch("backend.agent.graph.plan_searches",
+                                               return_value=Plan(missing_evidence=[], calls=[])))
+        self.http = self.enterContext(patch("backend.connectors.github.httpx.get",
+                                            side_effect=AssertionError("unexpected direct HTTP")))
+
+    def tearDown(self):
+        self.http.assert_not_called()
+
+    def run_lists(self):
+        return self.ask("List all open issues and milestones", self.store, "Org/Demo", mode="mcp")
+
+    def calls(self, result):
+        return [call for step in result["trace"] for call in step.get("calls", [])]
+
+    def test_graph_two_reads_one_real_stdio_session(self):
+        params = client.server_parameters()
+        params.args = ["-c", FIXTURE]
+        with patch.object(client, "server_parameters", return_value=params), \
+             patch.object(client, "open_session", wraps=client.open_session) as opened:
+            result = self.run_lists()
+        opened.assert_called_once()
+        self.store.search.assert_called_once()
+        calls = self.calls(result)
+        self.assertEqual([c["transport"] for c in calls], ["local", "mcp", "mcp"])
+        self.assertTrue(all(c["success"] and c["ms"] >= 0 for c in calls))
+        self.assertEqual(result["retrieval_count"], 3)
+        self.assertIn("Open issues: 1", result["final_answer"])
+        self.assertIn("Milestones: 0", result["final_answer"])
+        self.assertEqual(result["citations"], ["S1", "S2", "S3"])
+        self.assertTrue(all(row["origin"] == "live" for row in result["evidence"]))
+        self.assertNotIn("test-token", str(result["trace"]))
+
+    def test_graph_lookup_real_stdio(self):
+        from backend.agent.graph import Plan
+        self.planner.return_value = Plan(missing_evidence=["status"], calls=[
+            {"name": "get_issue_by_reference", "arguments": {"reference": "B-21"}}])
+        params = client.server_parameters()
+        params.args = ["-c", FIXTURE]
+        with patch.object(client, "server_parameters", return_value=params):
+            result = self.ask("B-21 status?", self.store, "org/demo", mode="mcp")
+        self.assertIn("#5", result["final_answer"])
+        self.assertIn("open [S1]", result["final_answer"])
+        self.assertEqual(result["evidence"][0]["url"], "https://github.com/org/demo/issues/5")
+        self.assertEqual(self.calls(result)[1]["transport"], "mcp")
+
+    def test_wrong_config_rejected_before_launch(self):
+        with patch.dict(os.environ, {SCOPE: "other/demo"}), patch.object(client, "open_session") as start:
+            result = self.run_lists()
+        start.assert_not_called()
+        self.assertEqual(self.calls(result)[1]["error"], "scope_mismatch")
+        self.assertEqual(result["evidence"], [])
+
+    def test_server_startup_failure(self):
+        with patch.object(client, "open_session", side_effect=OSError("private detail")) as start:
+            result = self.run_lists()
+        start.assert_called_once()
+        self.assertIn("unavailable", result["final_answer"])
+        self.assertNotIn("private detail", str(result))
+        self.assertEqual(self.calls(result)[1]["error"], "startup_failed")
+
+    def test_disconnect_timeout_and_bad_scope(self):
+        from contextlib import asynccontextmanager
+        from unittest.mock import AsyncMock, Mock
+
+        closed = []
+        session = AsyncMock()
+        @asynccontextmanager
+        async def fake_session(params):
+            try:
+                yield session, APPROVED
+            finally:
+                closed.append(True)
+
+        for error, expected in [(TimeoutError(), "timeout"), (EOFError(), "disconnected"),
+                                (Mock(is_error=False, structured_content={
+                                    "repository": "org/demo", "records": [{"repository": "other/demo"}]
+                                }), "scope_mismatch")]:
+            with self.subTest(expected=expected), patch.object(client, "open_session", fake_session):
+                session.call_tool.side_effect = [error]
+                result = self.run_lists()
+                self.assertEqual(self.calls(result)[1]["error"], expected)
+                self.assertEqual(result["retrieval_count"], 3)
+                self.assertEqual(result["citations"], [])
+        self.assertEqual(len(closed), 3)
+        self.assertEqual(session.call_tool.await_count, 3)
+
+    def test_no_mcp_start_for_local_request(self):
+        with patch.object(client, "open_session") as start, \
+             patch("backend.rag.pipeline.generate", return_value="Local [S1]"):
+            result = self.ask("Background?", self.store, "org/demo", mode="mcp")
+        start.assert_not_called()
+        self.assertEqual(self.calls(result)[0]["transport"], "local")
+
+    def test_discovery_mismatch_rejected(self):
+        code = FIXTURE.replace("import httpx", "import httpx\nimport backend.mcp.server as svc\nsvc.APPROVED = ('list_open_issues',)")
+        params = client.server_parameters()
+        params.args = ["-c", code]
+        with patch.object(client, "server_parameters", return_value=params):
+            result = self.run_lists()
+        self.assertEqual(self.calls(result)[1]["error"], "discovery_mismatch")
+        self.assertEqual(result["evidence"], [])
+
+    def test_invalid_arguments_cannot_start_session(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        bad = SimpleNamespace(name="list_open_issues", arguments=Mock())
+        bad.arguments.model_dump.return_value = {"repository": "other/demo"}
+        request = client.RequestClient("org/demo")
+        with patch.object(client, "server_parameters") as params:
+            with self.assertRaisesRegex(client.MCPFailure, "invalid_arguments"):
+                request.call(bad)
+            params.assert_not_called()
+        request.close()
+
+    def test_citation_scope_is_checked(self):
+        row = dict(repository="org/demo", origin="live", retrieved_at="now", complete=True,
+                   source_type="issue", chunk_id="org/demo:github:issue:1#live",
+                   source_id="org/demo:github:issue:1", title="Issue", text="Test", number=1,
+                   status="open", url="https://github.com/other/demo/issues/1")
+        row["source"] = row["url"]
+        with self.assertRaisesRegex(client.MCPFailure, "scope_mismatch"):
+            client.validate_result({"repository": "org/demo", "records": [row]},
+                                   "org/demo", "get_issue_by_reference")

@@ -107,3 +107,13 @@ The official Python MCP SDK 2.0.0 carries messages over child-process stdin and 
 The operator configures one OWNER/REPO per server process. Missing or invalid scope fails startup. The server captures that scope before processing requests. Only get_issue_by_reference, list_open_issues and list_milestones are exposed. Descriptions and JSON Schemas derive from the existing tool registry. The server independently validates each call and delegates to the existing dispatcher. Read-only annotations are descriptive. The explicit allowlist and strict argument validation enforce the boundary.
 
 The server bounds each lookup at 35 seconds and the client bounds the session at 45 seconds. Blocking HTTP runs in a worker thread with the existing connector timeouts. Server cancellation may leave an in-flight read finishing in that thread. The client closes the subprocess on exit and suppresses raw child diagnostics. Returned GitHub text is untrusted data. Protocol tests replace HTTP inside the child process while exercising actual local pipes, initialization, discovery and tool calls.
+
+## LangGraph transport selection
+
+The caller selects direct (default) or mcp for one agent invocation. The model cannot choose transport or scope. Traditional RAG stays local. Both agent modes use local semantic search and the same deterministic routing, two-round limit, five-call budget, evidence selection and citation validation.
+
+RequestClient opens the standalone SDK client lazily on the first MCP read. An AnyIO blocking portal keeps the async session on one event loop while synchronous graph nodes run. One exit stack owns the session and portal. The graph closes them in a finally block, including on generation failure. A local-only request starts no child.
+
+Before invoking a read, the client checks the validated tool arguments, configured repository and exact discovered allowlist. On return it checks the envelope and row repository, identifiers, live origin, retrieval time presence, record type and canonical GitHub URLs. Invalid batches are rejected before evidence merging. Startup, discovery, timeout, disconnect and scope failures disable further MCP traffic for this request. A tool-level error can still permit the other approved read on the same session. No direct retry is allowed. Initialization and discovery share a 15-second timeout, individual calls have a 40-second timeout and standalone demos retain the 45-second outer timeout.
+
+Per-call trace entries carry transport, elapsed milliseconds, success and sanitized error code. First-call timing includes process startup. No trace includes raw protocol errors or authorization headers.

@@ -154,3 +154,25 @@ Offline protocol tests use a real SDK client and server with mocked HTTP.
 ~~~powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_mcp.py -v
 ~~~
+
+## Compare LangGraph direct and MCP modes
+
+Run from the project root in PowerShell. Configure Gemini as above. For private repositories, authenticate GitHub CLI first. Omit the token assignment for public access. Use the same question and repository for both runs.
+
+~~~powershell
+$env:PULSE_MCP_REPOSITORY = "Yash-R09/Beacon-Workspace"
+$env:GITHUB_TOKEN = gh auth token --hostname github.com
+$q = "List all currently open GitHub issues and milestones with their deadlines. Is the exact rollout time confirmed?"
+.\.venv\Scripts\python.exe -m backend.demo_agent --mode direct $env:PULSE_MCP_REPOSITORY $q
+.\.venv\Scripts\python.exe -m backend.demo_agent --mode mcp $env:PULSE_MCP_REPOSITORY $q
+~~~
+
+To check a single live lookup against the same snapshot, run both commands again with this question.
+
+~~~powershell
+$q = "Check the current GitHub status of B-21. Which issue number matches it?"
+.\.venv\Scripts\python.exe -m backend.demo_agent --mode direct $env:PULSE_MCP_REPOSITORY $q
+.\.venv\Scripts\python.exe -m backend.demo_agent --mode mcp $env:PULSE_MCP_REPOSITORY $q
+~~~
+
+Each command includes the traditional local RAG preview and may consume Gemini quota. Direct is the default. The trace uses local for semantic search, then direct or mcp for live reads. Compare record URLs, statuses, due dates, completeness and citations. Citation numbers are local to each answer. The first MCP read includes startup and discovery time. An unavailable MCP session never retries through direct HTTP. Check the error code and confirm the server scope matches the repository argument. PULSE_MCP_REPOSITORY does not replace GITHUB_TOKEN.

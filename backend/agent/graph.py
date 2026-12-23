@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from backend.agent.tools import TOOLS, ToolCall, dispatch
 from backend.agent.state import WorkflowState
+from backend.mcp.client import MCPFailure, RequestClient
 from backend.rag.generator import GenerationError, INSUFFICIENT, request_text
 from backend.rag.citations import final_sources, label, prefer_live, result_for, validate
 from backend.rag.pipeline import answer_from_sources
@@ -153,7 +154,7 @@ def issue_fact(hit, citation):
     return f"{hit['reference']} matches GitHub issue #{hit['number']}, which is {hit['status']} [{citation}]."
 
 
-def build_graph(store):
+def build_graph(store, mcp_client=None):
     def retrieve(state: WorkflowState):
         start = perf_counter()
         initial = state["retrieval_count"] == 0
@@ -171,19 +172,27 @@ def build_graph(store):
             executed.append(call)
             if not initial and call.name == "semantic_search":
                 queries.append(call.arguments.query)
+            transport = "local" if call.name == "semantic_search" else ("mcp" if mcp_client else "direct")
+            error = None
             try:
-                hits = dispatch(call, store, state["repository"])
+                if transport == "mcp":
+                    hits = mcp_client.call(call)
+                else:
+                    hits = dispatch(call, store, state["repository"])
                 for hit in hits:
                     previous = evidence.get(hit["chunk_id"], {})
                     if previous.get("reference") and "reference" not in hit:
                         hit["reference"] = previous["reference"]
                     evidence[hit["chunk_id"]] = hit
                 success = True
+            except MCPFailure as exc:
+                error = str(exc)
+                success = False
             except Exception:
-                # Never send raw client errors or response bodies to trace or model.
+                error = "lookup_failed"
                 success = False
             calls.append({"call": len(executed), "tool": call.name, "args": safe_arguments(call),
-                          "success": success, "ms": round((perf_counter() - before) * 1000, 2)})
+                          "transport": transport, "error": error, "success": success, "ms": round((perf_counter() - before) * 1000, 2)})
         node = "initial" if initial else "follow_up"
         return {
             "evidence": prefer_live(list(evidence.values())), "retrieval_count": len(executed),
@@ -304,14 +313,29 @@ def build_graph(store):
     return graph.compile()
 
 
-def ask_agent(question, store, repository):
+def ask_agent(question, store, repository, *, mode="direct"):
+    if mode not in ("direct", "mcp"):
+        raise ValueError("Choose direct or mcp mode.")
     if len(question.strip()) > 1000:
         raise ValueError("Limit the question to 1000 characters.")
     if not question.strip():
         raise ValueError("Provide a question.")
-    return build_graph(store).invoke({
+    initial = {
         "question": question.strip(), "repository": repository.strip().lower(),
         "evidence": [], "pending": [], "executed": [], "follow_up_queries": [],
         "retrieval_count": 0, "rounds": 0, "trace": [],
         "final_answer": "", "citations": [],
-    })
+    }
+    client = RequestClient(initial["repository"]) if mode == "mcp" else None
+    shutdown_error = False
+    try:
+        result = build_graph(store, client).invoke(initial)
+    finally:
+        if client is not None:
+            try:
+                client.close()
+            except MCPFailure:
+                shutdown_error = True
+    if shutdown_error:
+        result["trace"].append({"node": "shutdown", "transport": "mcp", "error": "shutdown_failed"})
+    return result

@@ -17,7 +17,7 @@
 ## Future work (deferred)
 
 - [ ] Establish retrieval and citation evaluations with the fictional documents.
-- [ ] Integrate live GitHub data via MCP.
+- [x] Integrated opt-in MCP transport for LangGraph GitHub reads.
 - [ ] Add persistent memory, guardrails and observability.
 
 ## Traditional RAG
@@ -86,3 +86,11 @@
 - [x] Added independent stdio server and client modules using official MCP SDK 2.0.0. Reused the three repository-scoped GitHub reads without changing LangGraph.
 - [x] Passed 74 offline tests and pip check. Seven MCP tests include actual subprocess round trips with mocked GitHub HTTP, schema checks, scope rejection, environment filtering, timeouts, startup errors and sanitized API failures.
 - [x] User-reported live standalone MCP verification. B-21 resolved to open issue #5. Complete scans returned five open issues and three milestones with source metadata.
+
+## LangGraph MCP integration
+
+- [x] Committed the live-verified standalone MCP milestone separately as 9d3cb0b.
+- [x] Added selectable direct and MCP live reads with a request-scoped session, local semantic search, strict scope checks and transport diagnostics.
+- [x] All 83 offline tests passed. Real local SDK subprocesses with mocked GitHub HTTP verified issue lookup, two list calls in one session and rejection of altered discovery. Failure tests covered timeouts, disconnects, malformed arguments and mismatched repository data. pip check passed.
+- [x] One user-reported direct-mode execution took 4.49 seconds. It returned five open issues and three milestones with valid citations.
+- [x] One user-reported MCP-mode execution took 5.83 seconds. It returned five open issues and three milestones with valid citations. These observations do not establish a general timing difference.

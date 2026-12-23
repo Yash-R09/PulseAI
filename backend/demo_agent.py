@@ -27,6 +27,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository", metavar="OWNER/REPO")
     parser.add_argument("question")
+    parser.add_argument("--mode", choices=("direct", "mcp"), default="direct",
+                        help="Transport for live GitHub reads (default: direct)")
     args = parser.parse_args()
     if not args.question.strip():
         parser.error("Provide a question.")
@@ -46,11 +48,14 @@ def main():
             parser.error(str(exc))
         try:
             start = perf_counter()
-            state = ask_agent(args.question, store, args.repository)
-            display(f"LangGraph, {state['retrieval_count']} retrieval calls",
+            state = ask_agent(args.question, store, args.repository, mode=args.mode)
+            display(f"LangGraph ({args.mode}), {state['retrieval_count']} retrieval calls",
                     {"answer": state["final_answer"], "sources": state["evidence"],
                      "citations": state["citations"]}, start)
             print(json.dumps(state["trace"], indent=2))
+            if any(c.get("transport") == "mcp" and not c["success"]
+                   for step in state["trace"] for c in step.get("calls", [])):
+                print("MCP read unavailable. Check PULSE_MCP_REPOSITORY and GitHub access. No direct retry.")
         except GenerationError as exc:
             print(f"Agent answer unavailable. {exc} Retry the question after checking Gemini access.")
         except ValueError as exc:
