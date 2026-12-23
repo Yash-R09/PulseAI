@@ -12,6 +12,10 @@ class GitHubError(RuntimeError):
 
 
 def normalize(kind, item):
+    # A transport timestamp on a milestone does not verify a release time.
+    due = item.get("due_on")
+    if due and kind == "milestone":
+        due = due.split("T", 1)[0]
     body_field = "description" if kind == "milestone" else "body"
     return {
         "source_type": kind,
@@ -25,7 +29,8 @@ def normalize(kind, item):
         "updated_at": item.get("updated_at"),
         "closed_at": item.get("closed_at"),
         "merged_at": item.get("merged_at"),
-        "due_on": item.get("due_on"),
+        "due_on": due,
+        "due_precision": "date" if kind == "milestone" and due else None,
         "milestone": item.get("milestone"),
         "labels": item.get("labels") or [],
     }

@@ -62,8 +62,40 @@ The optional setup utility lives outside the application. It previews offline by
 
 ## Bounded LangGraph workflow
 
-Each invocation initializes a fresh WorkflowState. Initial retrieval and follow-up retrieval share the same scoped Chroma search. The repository comes from the caller and cannot be selected by the model. The graph also filters returned metadata before sharing evidence with Gemini. The first occurrence of each chunk ID determines its position in the combined evidence.
+Each invocation initializes a fresh WorkflowState. Initial retrieval uses scoped Chroma search. Follow-ups use the read-only dispatcher below. The repository comes from the caller and cannot be selected by the model. The graph also filters returned metadata before sharing evidence with Gemini. The first occurrence of each chunk ID determines its position in the combined evidence.
 
-After initial retrieval, an empty result goes straight to the shared insufficient-evidence response. Otherwise Gemini returns structured lists of missing facts and search questions validated by Pydantic. The application normalizes case, whitespace and terminal question punctuation, rejects repeats and accepts at most two queries per round. A conditional edge stops after two follow-up rounds or five total search calls. Planning errors, missing gaps or no usable queries route to generation using the evidence already collected.
+After initial retrieval, an empty result goes straight to the shared insufficient-evidence response. Otherwise Gemini returns structured lists of missing facts and typed tool calls validated by Pydantic. The application normalizes case, whitespace and terminal question punctuation, rejects repeats and accepts at most two calls per round. A conditional edge stops after two follow-up rounds or five total search calls. Planning errors, missing gaps or no usable queries route to generation using the evidence already collected.
 
 Traditional RAG remains callable without LangGraph. The graph calls the same answer_from_hits function once, assigning IDs after deduplication and checking citations without an additional search. Final generation errors remain visible to the caller. The ephemeral trace contains node names, elapsed milliseconds, routing outcomes and executed searches. It excludes raw planner responses, evidence bodies and hidden reasoning. No checkpoint or background sync is used.
+
+## Read-only tool selection
+
+Gemini proposes calls using a structured schema. Strict Pydantic validation rejects unknown names, extra fields and arguments that do not match the selected tool. Python dispatches only the four registered functions. The application binds OWNER/REPO independently. Local and live evidence carry origin and UTC retrieved_at. Snapshot evidence also carries synced_at. The baseline remains independent of the tool layer.
+
+- semantic_search takes a query and searches three local chunks.
+- get_issue_by_reference scans both issue states. A project key matches a title token or exact label. Numeric lookup requires an explicit #number in the question. Multiple matches are marked ambiguous.
+- list_open_issues and list_milestones require empty arguments. Live calls use up to three pages of 30 entries each. The connector excludes pull requests from issues. Summaries count distinct matches and at most ten detail rows enter context.
+
+The five-call limit counts tool attempts including failures. A paginated tool can make several HTTP requests. The graph suppresses duplicate calls, uses separate IDs for local and live observations and instructs generation to prefer live status. Incomplete scans return deterministic cited summaries with observed counts and unknown totals. Tool failures retain available evidence with a warning. Traces include sanitized arguments, success and duration without raw exceptions or headers.
+
+## Live issue answers and deadline precision
+
+A successful tool call previously always returned to planning when budget remained. A later failure was indistinguishable from malformed JSON, schema errors or an SDK failure. The trace now reports a fixed category and the number of preceding calls, without model output or exception details. The earlier failure cannot be attributed to a specific category retroactively.
+
+A complete unique reference lookup exposes the reference, issue number, status, title, URL, repository, source ID, retrieval time and available update and closure times. Live observations supersede matching local chunks by source ID, URL or record type and number within the selected repository. A simple issue identity/status question ends after a unique lookup with a deterministic cited sentence. Compound questions retain the verified fact even if the second plan or final generation fails. Partial and ambiguous scans cannot establish a unique reference.
+
+The fixture encodes its intended calendar date using a timestamp for the API. That value does not confirm an exact deployment time. Milestone normalization retains the calendar date and labels its precision. Setup previews display dates only. Generation instructions distinguish proposed schedules from verified times. The output guard replaces common clock expressions in answers citing dated milestones with the supported dates. This conservative text check may omit other details on the same line. Resync to update legacy local milestone metadata.
+
+## Final citation mapping and recovery
+
+Select evidence for the answer, suppress superseded snapshots within the repository and deduplicate by repository and chunk ID. Assign contiguous S1 through Sn once. IDs are local to one answer. The traditional and agentic paths can assign different IDs to the same URL.
+
+The generator receives the exact allowed IDs and corresponding rows. Its prompt uses only available citation tokens. Invalid brackets, unknown IDs and missing citations have separate diagnostic categories. Reject the entire invalid draft. Allow one fresh generation using the same evidence and error category, with no additional retrieval. If that fails, show a labeled list of source metadata with application-generated citations. Revalidate final references after formatting. Valid IDs alone do not prove factual support.
+
+Complete list results carry the IDs of included records and the number observed. For straightforward listing requests, render the requested summaries and member records directly when every detail is present. Cite the summary for the total and each row for its details. Keep date-only milestone precision. Partial scans cannot supply totals. Baseline and agent generation errors are handled independently by the comparison CLI.
+
+## Required live reads for plain lists
+
+The graph recognizes explicit open-issue and milestone inventories before interpreting a planner stop. It reserves up to two validated list calls in the first follow-up round. Only missing calls are scheduled. The same repository-bound dispatcher and execution budgets apply. Requests for analysis, references and filtered subsets stay with the planner.
+
+A complete response renders cited rows and counts directly. The renderer distinguishes a successful empty scan, an incomplete scan with an unknown total, capped details and failed access. No snapshot substitutes for unavailable live lists. The date precision note is an application limitation and carries no source citation. Generated replies that echo known instruction phrases go through strict validation and the existing single repair attempt.

@@ -51,3 +51,31 @@
 - [x] Added typed LangGraph state, Gemini structured planning, scoped retrieval, bounded conditional routing and a comparison CLI.
 - [x] Passed 42 offline tests and pip check. A temporary Chroma CLI exercise used cached MiniLM and mocked Gemini. The baseline searched once and the graph searched twice.
 - [x] One live comparison reported by the user. Traditional RAG made 1 retrieval call in 2.66 seconds overall. Agentic RAG made 3 retrieval calls in 3.64 seconds overall. Both gave similar correct answers. This single execution establishes no accuracy improvement.
+
+## Read-only tools
+
+- [x] Committed the verified pre-tool workflow separately as d2ec7a5.
+- [x] Added typed dispatch for local search, live issue references, open issues and milestones. Kept the two-round and five-call limits.
+- [x] Passed 50 offline tests and pip check. An offline CLI exercise used cached MiniLM, temporary Chroma, mocked GitHub and mocked Gemini. B-21 matched fixture issue #5. Snapshot and live citations were displayed separately.
+- [x] Verified tool routing and citations in the live listing below.
+
+## Live observations and issue lookup fixes
+
+- [x] One user-reported multi-tool comparison. Traditional RAG reported 1 of 5 open issues and 2 of 3 milestones in 2.81 seconds. Agentic RAG reported all 5 open issues and all 3 milestones in 9.83 seconds. This single run does not establish a general accuracy or latency advantage.
+- [x] In a separate B-21 lookup the live tool resolved issue #5, but the answer omitted status. The previous planner_failed marker did not retain the cause. Added safe failure categories and direct cited issue answers.
+- [x] All 55 offline tests passed, including conflicting status, planner and generation failures, incomplete answers and milestone precision. Verified setup preview in dry-run mode only.
+- [x] Single user-reported live B-21 verification. Issue #5 was correctly reported open in 2.23 seconds overall. Deterministic generation took 0.03 ms.
+
+## Citation reliability
+
+- [x] Investigated the live multi-tool citation error. The old message combined malformed brackets and unknown IDs. No rejected response was available to distinguish them. No stale-ID gap was reproduced.
+- [x] Unified source numbering after live replacement and deduplication. Added strict validation, one repair per generated answer, cited fallback records, deterministic complete lists and independent CLI error handling.
+- [x] Passed 60 offline tests and pip check. The multi-tool fixture rendered five issues and three dated milestones with ten verified references including two summaries. The agent used no final Gemini call for this fixture.
+- [x] Verified the live multi-tool question after the routing fix.
+
+## Required live listings
+
+- [x] Reproduced the planner stop after semantic search. Explicit inventory requests now reserve their scoped live calls even if the planner stops or fails. Complete rows use deterministic citations. Incomplete, capped and unavailable results are labeled.
+- [x] Added a baseline preview notice and checks for generated application instruction echoes.
+- [x] All 67 offline tests and pip check passed. Regression cases cover each list individually, both together, failed and partial reads, an empty snapshot, and planner discretion on complex questions.
+- [x] One observed live execution reported by the user. Required live routing overrode the planner stop. The agent returned 5/5 open issues and 3/3 milestones with valid citations in 4.12 seconds. This is a single observation.

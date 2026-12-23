@@ -13,7 +13,7 @@ def response(text):
 
 def plan(*queries):
     return response(json.dumps({"missing_evidence": ["date"] if queries else [],
-                                "queries": queries}))
+                                "calls": [{"name": "semantic_search", "arguments": {"query": q}} for q in queries]}))
 
 
 def hit(key):
@@ -39,7 +39,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(result["retrieval_count"], 1)
         config = self.send.call_args_list[0].kwargs["config"]
         self.assertEqual(config.response_mime_type, "application/json")
-        self.assertIn("queries", config.response_json_schema["properties"])
+        self.assertIn("calls", config.response_json_schema["properties"])
 
     def test_both_limits(self):
         result = self.run_agent(plan("A", "B", "extra"), plan("C", "D", "extra"),
@@ -83,7 +83,15 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(self.run_agent()["final_answer"], INSUFFICIENT)
         self.send.assert_not_called()
 
-    def test_failed_generation_or_invalid_citation(self):
-        for failure in (TimeoutError(), response("QA [S99]")):
-            with self.assertRaises(GenerationError):
-                self.run_agent(plan(), failure)
+    def test_generation_timeout(self):
+        with self.assertRaises(GenerationError):
+            self.run_agent(plan(), TimeoutError())
+
+    def test_fabricated_citations_trigger_one_repair_then_fallback(self):
+        result = self.run_agent(plan(), response("Made up [S99]"), response("Still wrong [S2]"))
+        self.assertEqual(self.send.call_count, 3)
+        self.assertEqual(result["retrieval_count"], 1)
+        self.assertEqual(result["trace"][-1]["mode"], "fallback")
+        self.assertEqual(result["citations"], ["S1"])
+        self.assertNotIn("Made up", result["final_answer"])
+        self.assertNotIn("[S2]", result["final_answer"])

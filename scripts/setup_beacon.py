@@ -19,7 +19,7 @@ ISSUES = [
     ("R3 Verify export performance", "Export 5,000 milestones in under 10 seconds in staging.", FREEZE),
     ("B-17 Provision a second staging workspace", "Mira owns provisioning by 8 January 2027. QA must attach a passing R2 audit log check before closure.", QA),
     ("B-21 Resolve slow exports", "The R3 benchmark took 14 seconds. Dev owns query tuning and a repeat benchmark by 11 January 2027.", QA),
-    ("Confirm production approval", "Verify QA sign-off on 14 January before the 15 January 2027 deployment at 17:00 IST.", SHIP),
+    ("Confirm production approval", "Verify QA sign-off on 14 January before the 15 January 2027 planned deployment. Confirm the exact time separately.", SHIP),
 ]
 
 
@@ -55,7 +55,7 @@ def main():
     args = parser.parse_args()
     print(f"Target {REPO}. Create privately if missing. Existing visibility is unchanged.")
     for title, (day, description) in MILESTONES.items():
-        print(f"{day} Jan 2027 17:00 IST | {title} | {description}")
+        print(f"{day} Jan 2027 (date only) | {title} | {description}")
     for title, body, milestone in ISSUES:
         print(f"{milestone} | {title} | {body}")
     if not args.apply:
@@ -79,6 +79,7 @@ def main():
         if title.casefold() not in milestones:
             result = api(f"{BASE}/milestones", {
                 "title": title, "description": description,
+                # Timestamp encoding for the planned date only.
                 "due_on": f"2027-01-{day}T11:30:00Z",
             })
             milestones[title.casefold()] = result["number"]

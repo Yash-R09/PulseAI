@@ -95,6 +95,29 @@ From the project root, configure GEMINI_API_KEY and GEMINI_MODEL as above. Use a
 .\.venv\Scripts\python.exe -m backend.demo_agent Yash-R09/Beacon-Workspace "Is B-17 closed, and what else must happen before the Project Beacon rollout?"
 ~~~
 
-The command runs two independent requests against one local snapshot. Traditional RAG searches once. LangGraph searches once and may add up to four searches in two rounds. Each search returns up to three chunks. A comparison may consume up to four Gemini requests including the baseline. Both paths send the question and retrieved passages to Gemini.
+Traditional RAG searches the local snapshot once. LangGraph starts with the same scoped search and may add up to four local or live calls in two rounds. Each local search returns up to three chunks. A comparison can use up to six Gemini requests including the baseline and one optional citation repair per answer. Both paths send the question and retrieved passages to Gemini.
 
-Read citations within each answer separately. The JSON trace shows executed queries, node timings and planner outcomes. A planner_failed entry means the graph used available evidence after a planning error. Trace queries can contain repository details. Timings include local runtime effects such as first model load. To use the baseline alone, run .\.venv\Scripts\python.exe -m backend.demo_github_rag Yash-R09/Beacon-Workspace.
+Read citations within each answer separately. The JSON trace shows executed queries, node timings and planner outcomes. After a planner failure, explicit listings still attempt the required live reads. Other questions use available evidence. Trace queries can contain repository details. Timings include local runtime effects such as first model load. To use the baseline alone, run .\.venv\Scripts\python.exe -m backend.demo_github_rag Yash-R09/Beacon-Workspace.
+
+## Test read-only tool selection
+
+Use the project root, a configured Gemini key and a model with structured output. Synchronize the repository for semantic questions. Explicit live listings also work when the local index is empty. For a private repository, set GITHUB_TOKEN in the current PowerShell process using an authenticated GitHub CLI account. Omit the first line for public access.
+
+~~~powershell
+$env:GITHUB_TOKEN = gh auth token --hostname github.com
+.\.venv\Scripts\python.exe -m backend.ingestion.sync Yash-R09/Beacon-Workspace
+.\.venv\Scripts\python.exe -m backend.demo_agent Yash-R09/Beacon-Workspace "Check the current GitHub status of B-21. Which issue number matches it?"
+.\.venv\Scripts\python.exe -m backend.demo_agent Yash-R09/Beacon-Workspace "List the currently open GitHub issues and the release milestones with their deadlines."
+~~~
+
+Check the tool name, arguments, success flag and elapsed milliseconds in the trace. A snapshot citation reports local evidence. A live citation reports a GitHub read made during this request. A successful tool call can return a partial scan. The CLI reports observed counts only for incomplete scans. Each list supplies at most ten detail records. Live reads do not modify the index.
+
+Only use repositories whose contents you can send to Gemini. Questions and tool arguments may contain private project information. Do not put secrets into a question. The traditional CLI remains available via backend.demo_github_rag.
+
+## Verify explicit live lists
+
+~~~powershell
+.\.venv\Scripts\python.exe -m backend.demo_agent Yash-R09/Beacon-Workspace "List all currently open GitHub issues and milestones with their deadlines. Is the exact rollout time confirmed?"
+~~~
+
+The traditional answer previews local matches. For this question the agent trace should show semantic_search, list_open_issues and list_milestones. The required_live decision takes precedence over a planner_outcome of stop. Complete results use structured_list. Check for partial or unavailable before relying on a list. Missing results do not imply zero records. A calendar date alone cannot confirm an exact rollout time.

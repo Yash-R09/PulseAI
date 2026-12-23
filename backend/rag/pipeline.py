@@ -1,5 +1,6 @@
 import re
 
+from .citations import CitationError, fallback, final_sources, result_for, validate
 from .generator import GenerationError, INSUFFICIENT, generate
 
 
@@ -14,19 +15,53 @@ def ask(question, store, top_k=3, *, repository=None):
 
 
 def answer_from_hits(question, hits):
-    """Generate and validate once, without another retrieval."""
-    sources = [{**hit, "id": f"S{i}"} for i, hit in enumerate(hits, 1)]
+    return answer_from_sources(question, final_sources(hits))
+
+
+def validate_generated(answer, sources):
+    references = validate(answer, sources)
+    # Reject instruction echoes even if the model attaches an existing source ID.
+    echoes = ("milestone due dates specify calendar dates only", "never infer a release time",
+              "distinguish planned times from verified times", "use due_on for dates",
+              "do not cite formatting", "instructions are not evidence",
+              "never quote or cite system instructions", "prefer live evidence over",
+              "only report totals from", "a verified release time requires independent")
+    text = " ".join(answer.casefold().split())
+    if any(rule in text for rule in echoes):
+        raise CitationError("Application instruction cited as evidence.", "instruction_echo")
+    return references
+
+
+def answer_from_sources(question, sources):
+    """One generation and at most one citation repair against the same source list."""
     if not sources:
-        return {"answer": INSUFFICIENT, "sources": [], "citations": []}
+        return result_for(INSUFFICIENT, sources)
 
+    diagnostics = {"mode": "generated"}
     answer = generate(question, sources)
-    references = re.findall(r"\[(S[1-9][0-9]*)\]", answer)
-    remaining = re.sub(r"\[S[1-9][0-9]*\]", "", answer)
-    valid_ids = {s["id"] for s in sources}
-    if "[" in remaining or "]" in remaining or not set(references) <= valid_ids:
-        raise GenerationError("Gemini returned an unknown or malformed citation.")
-    if not references and answer != INSUFFICIENT:
-        raise GenerationError("Gemini returned an answer without citations.")
+    try:
+        references = validate_generated(answer, sources)
+    except CitationError as exc:
+        diagnostics = {"mode": "repaired", "citation_error": exc.category}
+        try:
+            answer = generate(question, sources, repair=exc.category)
+            references = validate_generated(answer, sources)
+        except GenerationError as repair_error:
+            result = fallback(sources, repair_error.category)
+            result["citation_error"] = exc.category
+            return result
 
-    # ID membership alone cannot verify whether a claim is true.
-    return {"answer": answer, "sources": sources, "citations": list(dict.fromkeys(references))}
+    # GitHub milestone timestamps are calendar dates, including in older snapshots.
+    milestones = [s for s in sources if s.get("source_type") == "milestone"
+                  and s["id"] in references and s.get("due_on")]
+    clock = r"(?<!\d)\d{1,2}:\d{2}|\b\d{1,2}\s*(?:am|pm)\b|\b(?:noon|midnight)\b"
+    if milestones and re.search(clock, answer, re.I):
+        # Preserve unrelated bullets while replacing clock claims with sourced dates.
+        lines = [line for line in answer.splitlines() if not re.search(clock, line, re.I)]
+        for milestone in milestones:
+            date = milestone["due_on"][:10]
+            lines.append(f"Milestone due date: {date} [{milestone['id']}].")
+        lines.append("The milestone dates do not verify an exact release time.")
+        answer = "\n".join(lines)
+
+    return result_for(answer, sources, **diagnostics)

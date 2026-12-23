@@ -65,7 +65,7 @@ def sync_snapshot(store: GitHubStore, snapshot):
             "title": record["title"], "number": record["number"],
             "status": record["status"], "content_hash": digest(text),
         }
-        for field in ("created_at", "updated_at", "closed_at", "merged_at", "due_on"):
+        for field in ("created_at", "updated_at", "closed_at", "merged_at", "due_on", "due_precision"):
             metadata[field] = record.get(field) or ""
 
         # An exact repeat needs neither chunking nor embedding. Check all rows
