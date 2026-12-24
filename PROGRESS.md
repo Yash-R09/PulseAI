@@ -183,3 +183,10 @@ These observations cover individual interactions only. No additional call counts
 - [x] Inspected two saved Gemini fixture reports. Status passed with recall 1/1 and fact coverage 2/2. Readiness passed with recall 4/4 and fact coverage 4/4. Its elapsed time includes intentional pacing. These observations are separate from mocked regressions and do not establish general accuracy.
 - [ ] Both answers require manual review. Held-out cases remain reserved.
 - [x] Full offline discovery passed 129/129 tests on Windows with Python 3.12, including all nine previously unverified MCP child-process tests. The local verification launcher restricted network access and allowed the Python stdio fixtures.
+
+## Continuous integration
+
+- [x] Added push and pull request checks for main with read-only repository access, cached dependencies, a 30-minute timeout and a JSON artifact.
+- [x] Local Windows verification passed with 129 backend tests including real MCP stdio fixtures, 44/44 guarded offline cases and zero provider calls, two frontend tests, TypeScript and a production build. Used the existing Python environment and a clean npm lockfile install in a separate frontend directory.
+- [x] Parsed YAML locally and checked triggers, permissions, commands, caches and artifact settings. The report gate accepted the offline run and rejected nine invalid variants.
+- [ ] Hosted GitHub Actions execution remains unverified. Local checks do not exercise a fresh Ubuntu installation.

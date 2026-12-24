@@ -1,5 +1,7 @@
 # PulseAI
 
+[![CI](https://github.com/Yash-R09/PulseAI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Yash-R09/PulseAI/actions/workflows/ci.yml)
+
 PulseAI answers project questions using cited evidence from synchronized GitHub records, live GitHub tools and local document demos.
 
 The local demo ranks passages from three fictional Project Beacon documents using MiniLM and cosine similarity.
@@ -468,3 +470,29 @@ Only Gemini is live. Selected fictional questions and evidence can leave the mac
 | Readiness | 4/4 | 4/4 | Passed | Required |
 
 These two saved runs used real Gemini calls against frozen Beacon fixtures. Readiness latency included intentional rate limiting. These individual observations are separate from the mocked regression results above. They establish neither general model accuracy nor a performance improvement.
+
+## Continuous integration
+
+Pushes to main and pull requests targeting main run the CI workflow on Ubuntu with Python 3.12, Node.js 24 and Chrome. No API keys, synchronized database or embedding model download are required. The browser tests use loopback servers. The MCP tests run Python child processes over local pipes.
+
+To reproduce the checks from the repository root on Windows, use a root .venv created with Python 3.12 and install Chrome and Node.js 24. Stop the Vite dev server on port 5173 first or set $env:PULSE_TEST_PORT to an unused port.
+
+~~~powershell
+$env:HF_HUB_OFFLINE = "1"
+$env:PULSE_LANGSMITH_ENABLED = "false"
+$env:LANGSMITH_TRACING = "false"
+$env:ANONYMIZED_TELEMETRY = "False"
+./.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+./.venv/Scripts/python.exe -m pip check
+./.venv/Scripts/python.exe -m evaluations --mode offline --variant guarded --json evaluations/reports/ci.json
+./.venv/Scripts/python.exe .github/check_evaluation.py evaluations/reports/ci.json
+./.venv/Scripts/python.exe -m unittest discover -s tests -v
+Push-Location frontend
+npm.cmd ci
+npm.cmd exec -- tsc --noEmit
+npm.cmd test
+npm.cmd run build
+Pop-Location
+~~~
+
+Open the CI run in GitHub Actions and download **beacon-offline** under Artifacts to inspect ci.json. The workflow attempts upload even if evaluation validation fails. Reports expire after 14 days. Every guarded development case must pass exactly once with zero provider calls. Traditional comparisons, held-out cases and live Gemini runs stay outside CI.
