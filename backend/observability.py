@@ -7,17 +7,22 @@ import json
 import logging
 import math
 import os
+import re
 from pathlib import Path
 import sqlite3
 from time import perf_counter
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from langsmith import Client, tracing_context
+import requests
+
+from langsmith import Client, agent_address, tracing_context
+from langsmith.utils import LangSmithUserError
 
 DB = Path(__file__).parent / "data" / "traces" / "runs.sqlite3"
 _current = ContextVar("pulse_run", default=None)
 _pending = ContextVar("pulse_http", default=None)
-log = logging.getLogger(__name__)
+# Route INFO diagnostics through the existing Uvicorn console handler.
+log = logging.getLogger("uvicorn.error.pulseai")
 
 # No arbitrary strings cross this boundary, including exception messages.
 FIELDS = {
@@ -114,21 +119,142 @@ def persist(run):
         db.execute("INSERT INTO runs VALUES (?, ?)", (run["trace_id"], json.dumps(run)))
 
 
-def export(run):
-    if os.getenv("PULSE_LANGSMITH_ENABLED", "").lower() != "true":
-        return
-    key = os.getenv("LANGSMITH_API_KEY")
-    if not key:
-        log.warning("LangSmith export skipped: missing key")
-        return
-    client = Client(api_key=key, auto_batch_tracing=False, omit_traced_runtime_info=True,
-                    timeout_ms=2500, tracing_mode="langsmith")
+DEFAULT_ENDPOINT = "https://api.smith.langchain.com"
+ENDPOINTS = {DEFAULT_ENDPOINT, *(
+    f"https://{region}.api.smith.langchain.com" for region in ("eu", "apac", "aws", "azure")
+)}
+
+
+def rejection_reason(content):
+    """Project server errors onto known terms only. Never log echoed values."""
+    if not content:
+        return "empty_response"
+    if len(content) > 8192:
+        return "oversized_response"
     try:
-        client.create_run("PulseAI agent", {}, "chain", project_name="PulseAI",
-                          id=run["trace_id"], start_time=run["started_at"],
-                          end_time=run["ended_at"], outputs={}, extra={"metadata": run})
-    finally:
-        client.close()
+        data = json.loads(content)
+    except (ValueError, UnicodeError, RecursionError):
+        data = content.decode("utf-8", errors="replace")
+
+    def messages(item, depth=0):
+        if depth > 4:
+            return
+        if isinstance(item, str):
+            yield item
+        elif isinstance(item, list):
+            for child in item[:4]:
+                yield from messages(child, depth + 1)
+        elif isinstance(item, dict):
+            for key in ("detail", "error", "errors", "message", "msg", "code", "type", "loc"):
+                yield from messages(item.get(key), depth + 1)
+
+    # Ignore input, context, headers and arbitrary identifiers, including UUIDs.
+    text = " ".join(messages(data)).lower().replace("_", " ").replace("-", " ")
+    terms = ("dotted order", "trace id", "run id", "parent run id", "session id",
+             "session name", "project name", "address", "agent", "environment", "workspace",
+             "start time", "end time", "metadata", "run type", "uuid", "timestamp",
+             "missing", "required", "invalid", "not found", "does not match", "mismatch",
+             "cannot be combined", "mutually exclusive", "unsupported", "malformed",
+             "already exists", "too large", "permission denied", "forbidden")
+    matches = [term.replace(" ", "_") for term in terms if re.search(r"\b" + term + r"\b", text)]
+    return ",".join(matches[:8])[:120] or "unrecognized_response"
+
+
+class ExportSession(requests.Session):
+    """Observe only the synchronous ingestion status, including SDK-ignored conflicts."""
+
+    def __init__(self, endpoint):
+        super().__init__()
+        self.destination = endpoint + "/runs"
+        self.status = None
+        self.reason = "unavailable"
+        self.failure = "sdk_error"
+
+    def request(self, method, url, **kwargs):
+        if method != "POST" or url != self.destination:
+            self.failure = "unexpected_destination"
+            raise ValueError("Unexpected LangSmith request")
+        kwargs["allow_redirects"] = False
+        try:
+            response = super().request(method, url, **kwargs)
+        except requests.Timeout:
+            self.failure = "timeout"
+            raise
+        except requests.ConnectionError:
+            self.failure = "network"
+            raise
+        self.status = response.status_code
+        if self.status >= 400:
+            self.reason = rejection_reason(response.content)
+        return response
+
+
+def export(run):
+    if os.getenv("PULSE_LANGSMITH_ENABLED", "").strip().lower() != "true":
+        return
+    trace = run["trace_id"]
+    key = os.getenv("LANGSMITH_API_KEY", "").strip()
+    agent_id = os.getenv("LANGSMITH_AGENT_ID", "").strip()
+    environment = os.getenv("LANGSMITH_AGENT_ENVIRONMENT", "").strip()
+    endpoint = os.getenv("LANGSMITH_ENDPOINT", "").strip().rstrip("/") or DEFAULT_ENDPOINT
+    workspace = os.getenv("LANGSMITH_WORKSPACE_ID", "").strip()
+    if not key:
+        log.warning("LangSmith export failed category=missing_key trace_id=%s", trace)
+        return
+    try:
+        if workspace:
+            workspace = str(UUID(workspace))
+    except ValueError:
+        log.warning("LangSmith export failed category=invalid_workspace trace_id=%s", trace)
+        return
+    if endpoint not in ENDPOINTS or os.getenv("LANGSMITH_RUNS_ENDPOINTS"):
+        log.warning("LangSmith export failed category=invalid_endpoint trace_id=%s", trace)
+        return
+
+    # An explicit project would override the SDK's ambient agent destination.
+    if agent_id or environment:
+        try:
+            destination = {"address": agent_address(agent_id, environment)}
+        except LangSmithUserError:
+            log.warning("LangSmith export failed category=invalid_agent_address trace_id=%s", trace)
+            return
+    else:
+        destination = {"project_name": os.getenv("LANGSMITH_PROJECT", "").strip() or "PulseAI"}
+
+    with ExportSession(endpoint) as session:
+        try:
+            client = Client(api_url=endpoint, api_key=key, workspace_id=workspace,
+                            session=session, auto_batch_tracing=False,
+                            omit_traced_runtime_info=True, timeout_ms=2500,
+                            tracing_mode="langsmith")
+            try:
+                # One completed root run. Use its UTC start and UUID for both identifiers.
+                started = datetime.fromisoformat(run["started_at"]).astimezone(timezone.utc)
+                order = started.strftime("%Y%m%dT%H%M%S%fZ") + trace
+                client.create_run("PulseAI agent", {}, "chain", **destination,
+                                  dotted_order=order,
+                                  id=trace, trace_id=trace, start_time=run["started_at"],
+                                  end_time=run["ended_at"], outputs={}, extra={"metadata": run})
+            finally:
+                client.close()
+        except Exception:
+            # The SDK may include response bodies and credentials in exceptions.
+            if session.status is None:
+                log.warning("LangSmith export failed category=%s trace_id=%s", session.failure, trace)
+                return
+
+        code = session.status
+        if code is None:
+            category = "no_request"
+        elif 200 <= code < 300:
+            log.info("LangSmith export accepted http=%d trace_id=%s", code, trace)
+            return
+        else:
+            category = {401: "authentication", 403: "authorization", 404: "not_found",
+                        408: "timeout", 409: "conflict", 429: "rate_limit"}.get(
+                            code, "server" if code >= 500 else "rejected")
+        log.warning("LangSmith export failed category=%s http=%s reason=%s trace_id=%s",
+                    category, code, session.reason, trace)
 
 
 def publish(run, latency):
@@ -137,7 +263,8 @@ def publish(run, latency):
         try:
             sink(run)
         except Exception:
-            log.warning("Operational trace sink failed for %s", run["trace_id"])
+            log.warning("%s failed trace_id=%s", "LangSmith export" if sink is export else "Local trace",
+                        run["trace_id"])
 
 
 @contextmanager

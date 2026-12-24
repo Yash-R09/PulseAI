@@ -1,16 +1,12 @@
-# Architecture decisions
+# PulseAI v1.0 architecture decisions
 
-## Accepted for setup
+See the [system diagram](README.md#how-it-works) and [setup guide](docs/guide.md). The workspace is a local single-user application. The following decisions describe its components and the independent retrieval baselines.
 
-- Isolate Python dependencies in a repository-local virtual environment. Keep direct dependencies in backend/requirements.txt.
-- Keep fictional Markdown sources under backend/data/documents so future tests can run against stable evidence without GitHub access.
-- Reserve backend/rag for retrieval code and tests for independent checks. Defer framework, model and storage choices until evaluation criteria are defined.
+## Runtime boundaries
 
-## Proposed boundaries for later review
+The browser calls FastAPI through the Docker proxy or a native loopback origin. FastAPI binds repository scope, resolves conversation context and invokes the LangGraph agent. GitHub synchronization runs separately while the API is stopped. Semantic retrieval reads the saved index. Direct and MCP tools fetch current issue and milestone data on demand.
 
-Access live GitHub data through a read-only Model Context Protocol (MCP) integration. Keep source URLs and retrieval timestamps so answers can cite evidence and flag stale records.
-
-Separate persistent memory by user and repository. Apply access checks before retrieval and treat retrieved text as untrusted input. Trace tool calls and retrieval timing without logging credentials. Evaluate citation accuracy, handling of missing evidence and access isolation using repeatable test cases.
+SQLite stores conversation context and operational metrics separately. The local user controls preferences. Session labels organize history within a repository and do not authenticate users. External tracing defaults to off.
 
 ## Embedding demonstration
 
@@ -168,7 +164,9 @@ The agent boundary allocates a UUID and a context-local accumulator. Existing gr
 
 Each invocation writes one JSON record in a separate SQLite transaction. The API defers publishing until after releasing the chat lock. Request time includes waiting for that lock and memory work. Agent time includes graph execution and MCP cleanup. CLI request time equals agent time. Timings exclude telemetry I/O and HTTP serialization. Synchronous optional export may add client-visible latency. The summary uses nearest-rank p95 across stored requests. Local storage has no automatic retention policy.
 
-Automatic LangSmith graph tracing is disabled inside the invocation. Explicit export uses the installed LangSmith SDK with runtime enrichment and batching disabled, empty inputs and outputs, and the same sanitized record as local storage. Each sink fails independently. There is no export retry queue. The local traces database is separate from conversation memory and model storage.
+Automatic LangSmith graph tracing is disabled inside the invocation. Explicit export uses the installed LangSmith SDK with runtime enrichment and batching disabled, empty inputs and outputs, and the same sanitized record as local storage. Each sink fails independently. There is no export retry queue. Each opted-in run uses one synchronous SDK create_run with matching run and trace UUIDs. A request-local HTTP session accepts only POST /runs at the selected LangSmith cloud endpoint and disables redirects. It observes the HTTP status before SDK error handling, including ignored conflicts. No project lookup, trace read-back, background queue or manual flush is required. The client and session close after the attempt. The root dotted_order combines the UTC start timestamp and the run UUID. Uvicorn receives fixed diagnostic categories, HTTP status when available and a trace ID. Rejection hints use a fixed vocabulary, inspect at most 8 KiB and emit at most 120 characters without copying server values. A 2xx receipt does not confirm indexing. The local traces database is separate from conversation memory and model storage.
+
+The backend uses the public LangSmith 0.18.2 agent_address factory and passes the resulting address to Client.create_run. The SDK serializes the registered PulseAI destination as lrn:agents/pulseai/environments/local. Compose supplies the AWS endpoint and both address components and omits the old project variable. An explicit project would take precedence over an ambient address. The exporter only sends a project name when neither address component is configured. Invalid addresses fail locally without switching destinations. The Tracing Only key is used for ingestion only.
 
 ## Layered agent guardrails
 
@@ -195,3 +193,11 @@ Retrieval recall counts unique expected fixture IDs returned across tool attempt
 A single Ubuntu job shares the root Python virtual environment between the full unittest suite and the browser fixture, which launches FastAPI from that path. Install CPU PyTorch before the backend requirements. Cache pip and npm downloads by their dependency files. Rebuild installed environments on each run. Checkout uses read-only contents access without persisted credentials.
 
 The evaluation CLI supports exploratory comparisons with failures and skips. A separate CI validator requires the complete Beacon v1 development ID set exactly once, guarded offline passes and zero provider calls. Upload only the generated ci.json for 14 days, including on validation failure. Keep live providers, held-out cases, production data and local trace databases outside the workflow.
+
+## Local container boundary
+
+Compose uses the project bridge network for service DNS and retains outbound access for model setup, GitHub, Gemini and optional sanitized export. Only Nginx publishes a port, bound to 127.0.0.1:8080. A Node 24 stage builds the locked frontend with the exact same-origin prefix /api. Nginx strips that prefix, resolves the backend service through Docker DNS and passes the validated loopback hostname through to FastAPI. Both servers reject unknown hosts. The native Vite origin and FastAPI host checks remain unchanged.
+
+The Python 3.12 image uses CPU PyTorch, existing requirements and a non-root user. A single Uvicorn worker listens on the container interface. The existing Python MCP child still communicates over stdio. Compose waits for FastAPI health before starting Nginx and probes the proxied health route separately. Neither probe reads live providers.
+
+Build contexts allow only source, dependency files, static assets and frozen fixtures. Runtime provider configuration is limited to the backend. Named volumes hold Chroma, SQLite conversations, SQLite operational traces and the Hugging Face cache. Initialize and resync with one-shot backend containers while the API is stopped to preserve single-process access to embedded Chroma. Host development data stays separate. The application remains a local single-user demo without authentication.

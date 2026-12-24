@@ -1,5 +1,15 @@
 # PulseAI progress
 
+## v1.0 verification | 24 December 2026
+
+- [x] Local release checks passed for 137 backend tests, 2 frontend tests, TypeScript, native and proxied production builds, dependency consistency and Compose configuration.
+- [x] The guarded offline run passed 44/44 mocked cases with zero provider calls. The JSON report passed the CI completeness check.
+- [x] Both selected Gemini fixture reports passed automated checks. Status and readiness still require manual review. These two observations do not estimate general accuracy.
+- [x] Live checks verified Docker application and backend health, 4 recorded requests and 7 successful tool calls. LangSmith returned HTTP 202 and the dashboard showed the exact matching trace ID.
+- [x] A hosted GitHub Actions run passed in 2m 14s. This run predates the v1.0 commit.
+
+Earlier entries describe the results and blockers at each development stage.
+
 ## 22 December 2026
 
 - [x] Initialize Git on main and create the Python 3.12.6 virtual environment.
@@ -14,11 +24,11 @@
 - [x] Added ChromaDB 1.5.9 persistence. Run python -m backend.demo_vector_store from the project root in the virtual environment.
 - [x] Reopened three stored chunks without embedding documents again. All three top sources and scores matched the baseline to four decimal places. Nine tests passed. Git ignores backend/data/chroma/.
 
-## Future work (deferred)
+## Follow-up milestones
 
-- [ ] Establish retrieval and citation evaluations with the fictional documents.
+- [x] Added retrieval and citation checks against frozen fictional Beacon records.
 - [x] Integrated opt-in MCP transport for LangGraph GitHub reads.
-- [ ] Extend guardrails and observability.
+- [x] Added layered guardrails, local metrics and optional metadata export.
 
 ## Traditional RAG
 
@@ -30,7 +40,7 @@
 
 - [x] Added bounded issue, pull request and milestone previews with stable IDs, metadata and optional token authentication.
 - [x] Passed all 21 offline tests, including six mocked GitHub tests covering pagination, filtering, CLI output, authentication, limits and failures.
-- [ ] Run the public preview from README.md on a network-enabled machine. The connectivity check to api.github.com returned WinError 10013.
+- The early standalone preview hit WinError 10013. Later live GitHub sync and MCP checks are recorded below.
 - [x] Implemented incremental GitHub indexing and tested scoped cleanup, partial snapshots, failures and vector reuse.
 
 ## Incremental sync verification
@@ -152,7 +162,7 @@ The user reported mixed results in the live Beacon workspace.
 
 Four requests completed with zero failed requests and zero tool failures across 11 retrieval attempts. Average latency was 11770.28 ms and p95 was 21258.98 ms. Nine Gemini calls used 9940 input tokens and 1291 output tokens. Citation repair failed on the complex readiness question and the agent safely returned cited evidence.
 
-These four requests are individual observations. They do not establish representative performance or answer accuracy. External LangSmith delivery remains unverified.
+These four requests are individual observations. They do not establish representative performance or answer accuracy. Cloud delivery was verified later in the v1.0 checks.
 
 ## Layered guardrails
 
@@ -189,4 +199,30 @@ These observations cover individual interactions only. No additional call counts
 - [x] Added push and pull request checks for main with read-only repository access, cached dependencies, a 30-minute timeout and a JSON artifact.
 - [x] Local Windows verification passed with 129 backend tests including real MCP stdio fixtures, 44/44 guarded offline cases and zero provider calls, two frontend tests, TypeScript and a production build. Used the existing Python environment and a clean npm lockfile install in a separate frontend directory.
 - [x] Parsed YAML locally and checked triggers, permissions, commands, caches and artifact settings. The report gate accepted the offline run and rejected nine invalid variants.
-- [ ] Hosted GitHub Actions execution remains unverified. Local checks do not exercise a fresh Ubuntu installation.
+- [x] One hosted GitHub Actions run passed in 2m 14s. This is the observed run before the final packaging commit.
+
+## Local Docker packaging
+
+- [x] Added a Python backend image, multi-stage React and Nginx image, allowlisted build contexts and Compose with loopback publishing, runtime configuration, health checks and four named volumes.
+- [x] Compose configuration validated. Checked the rendered service network, mounts, port and backend-only provider configuration without printing credential values.
+- [x] Windows host checks passed for all 129 backend tests, 2 frontend tests, TypeScript, native and /api production builds and 44/44 mocked guarded evaluations. A temporary Vite preview proxy also connected the production bundle to the FastAPI test fixture in Chrome.
+- [x] Verified the Docker application and backend health live. The Docker trace summary recorded 4 requests and 7 successful tool calls. Volume recovery across container recreation was not separately reported.
+
+## LangSmith delivery diagnostics
+
+- [x] Investigated two reported Docker chats without visible traces. The prior exporter explicitly selected PulseAI, omitted success logs and used generic sink warnings. Compose omitted destination settings. The original remote outcome is unknown.
+- [x] Verified SDK 0.18.2 with mocked HTTP. A 409 could return normally and 403 became a generic SDK error. Added status-aware diagnostics, cloud region, workspace and project configuration and ingestion-only tests.
+- [x] All 133 backend tests passed offline. Compose validation, dependency checks and mocked Uvicorn success and failure log capture passed.
+- [x] Matched an exported trace UUID exactly in the LangSmith cloud dashboard after the subsequent agent configuration changes.
+
+## Registered LangSmith agent
+
+- [x] Replaced Docker project targeting with the AWS PulseAI agent address for the local environment. The prior live HTTP 403 confirmed rejection. Its precise cause remains unverified.
+- [x] Verified the installed SDK 0.18.2 with mocked HTTP. A single ingestion POST carried the expected agent address, empty inputs and outputs, sanitized metadata and no project fields. All 136 backend tests passed offline.
+- [x] Validated Compose with the onboarding variables and a stale legacy project setting. The project was excluded. The verified configuration uses the AWS endpoint.
+- [x] Verified HTTP 202 and dashboard visibility under the registered agent.
+
+## Registered agent HTTP 400 investigation
+
+- [x] Inspected SDK 0.18.2 and verified one mocked AWS ingestion POST with the agent address and no project or session destination fields. Added matching root ordering metadata and bounded, vocabulary-only response diagnostics. All 137 backend tests passed offline.
+- [x] The metadata-only probe and a subsequent live request returned HTTP 202. The earlier HTTP 400 log omitted the rejection reason, so its exact cause remains unknown.

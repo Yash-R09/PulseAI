@@ -1,0 +1,27 @@
+# Root context for backend/Dockerfile. Only ship application and fixture inputs.
+**
+!backend/*.py
+!backend/agent/*.py
+!backend/api/*.py
+!backend/connectors/*.py
+!backend/ingestion/*.py
+!backend/mcp/*.py
+!backend/memory/*.py
+!backend/rag/*.py
+!backend/requirements.txt
+!backend/data/documents/blockers.md
+!backend/data/documents/deadlines.md
+!backend/data/documents/requirements.md
+!evaluations/*.py
+!evaluations/beacon-v1.json
+!evaluations/cases-v1.jsonl
+!evaluations/heldout-v1.jsonl
+**/.git
+**/.venv
+**/node_modules
+**/.env*
+**/__pycache__
+backend/data/chroma
+backend/data/memory
+backend/data/traces
+evaluations/reports

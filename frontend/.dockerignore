@@ -1,0 +1,10 @@
+# No local configuration, dependencies or build output.
+**
+!package.json
+!package-lock.json
+!index.html
+!tsconfig.json
+!nginx.conf
+!src/*.ts
+!src/*.tsx
+!src/*.css

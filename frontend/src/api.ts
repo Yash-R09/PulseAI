@@ -63,8 +63,8 @@ export function githubLink(repo: string, url: string) {
 
 const base = (import.meta.env?.VITE_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
 async function request<T>(path: string, method = 'GET', body?: object): Promise<T> {
-  if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(base))
-    throw Error('Use a local HTTP origin for VITE_API_URL and restart Vite.')
+  if (base !== '/api' && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(base))
+    throw Error('Use /api or a local HTTP origin for VITE_API_URL and restart Vite.')
   let response: Response
   try {
     response = await fetch(base + path, {
