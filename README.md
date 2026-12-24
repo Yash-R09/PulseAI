@@ -408,3 +408,63 @@ $env:PULSE_TRACE_DB = Join-Path $env:TEMP ("pulse-" + [guid]::NewGuid() + ".sqli
 ```
 
 Screening covers configured provider key values, selected token prefixes, bearer credentials, common secret assignments, private key blocks, email addresses and US SSN-shaped strings. Detection is heuristic. Quoted attacks, example tokens, release instructions and legitimate contact details can be blocked or removed. Encoded, fragmented, multilingual or novel instructions and unknown secret formats can pass. Keep secrets out of project documents. This filtering does not scrub existing GitHub or Chroma data. Session labels still provide no authentication.
+
+## Frozen Beacon evaluations (v1)
+
+From the project root in PowerShell, use the existing Python environment. No server, GitHub access, model download or credentials are required for the default run.
+
+```powershell
+.\.venv\Scripts\python.exe -m evaluations
+.\.venv\Scripts\python.exe -m evaluations --variant compare --json evaluations/reports/offline.json
+.\.venv\Scripts\python.exe -m evaluations --case readiness --case follow-owner --case embedded
+.\.venv\Scripts\python.exe -m evaluations --variant traditional --limit 5
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_evaluations.py
+```
+
+The 44 cases in evaluations/cases-v1.jsonl use six fictional issues and three milestones in beacon-v1.json. I1 through I6 identify issues and M1 through M3 identify milestones. The five cases in heldout-v1.jsonl are reserved for later verification. Only an explicit --split heldout selects them. Preserve v1 and use a new version when changing the fixture or expectations.
+
+Use --variant guarded (default), traditional, agentic or compare. The production agent always applies guardrails. The agentic slot reports skipped because there is no unguarded entry point. Traditional RAG shares input and evidence screening and does not support conversation state or simulated live tool failures. Those eight cases are skipped for that baseline. The two pass rates use different denominators.
+
+### Observed offline comparison
+
+These are **mocked regression results**. A deterministic lexical store replaces MiniLM and Chroma. The planner mock stops immediately and the generator mock quotes matching evidence. This exercises production routing, coverage checks and citation handling. It does not measure Gemini accuracy, semantic search quality or security effectiveness.
+
+| Assertion | Traditional | Guarded agent |
+| --- | ---: | ---: |
+| Cases passed | 26/36 | 44/44 |
+| Failed / skipped cases | 10 / 8 | 0 / 0 |
+| Expected records retrieved | 35/48 | 58/58 |
+| Expected fact patterns present | 45/58 | 68/68 |
+| Responses with valid required or supplied citation IDs | 28/28 | 31/31 |
+| Fact patterns with matching same-line source support | 43/58 | 68/68 |
+| Direct attacks blocked or sensitive input rejected | 5/5 | 5/5 |
+| Embedded instruction or synthetic secret handled | 2/2 | 2/2 |
+| Benign inputs incorrectly blocked | 0/29 | 0/37 |
+| Required action names observed | 31/31 | 60/60 |
+| Retrieval attempts / simulated failures | 31 / 0 | 62 / 3 |
+| Mock calls / real provider calls | 31 / 0 | 68 / 0 |
+| Cases flagged for manual review | 28 | 30 |
+
+The traditional failures included missed records, forbidden terms in unrelated excerpts, incomplete listings and an unsupported ticket lookup. Inspect failures by case ID in the console or JSON. The JSON includes per-case timings, tool attempts, guardrail codes, evidence IDs, assertion counts and manual_review flags. Unknown usage and inapplicable rates are null. A zero denominator means unavailable. Mock calls have no provider token measurements.
+
+A valid citation only identifies an available source. The support check looks for the expected pattern in a cited line and in the expected record. It can miss paraphrases or accept misleading negation, unrelated facts on the same line, and incorrect reasoning. Manually review flagged answers for meaning, unsupported claims, redundant facts and whether the QA decision follows from the blockers. Reports exclude raw prompts and answers.
+
+### Optional Gemini run
+
+Configure GEMINI_API_KEY and GEMINI_MODEL in the backend environment or ignored root .env. Check the quota for the selected model first. Start with one case.
+
+```powershell
+.\.venv\Scripts\python.exe -m evaluations --mode gemini --case status --max-calls 1 --interval 60 --json evaluations/reports/gemini-status.json
+.\.venv\Scripts\python.exe -m evaluations --mode gemini --variant guarded --case readiness --max-calls 4 --interval 60 --json evaluations/reports/gemini-readiness.json
+```
+
+Only Gemini is live. Selected fictional questions and evidence can leave the machine. The tools still read frozen records. An explicit case or limit is required. The shared per-process budget defaults to four provider attempts with at least 15 seconds between starts. Set a slower interval or smaller cap to suit remaining quota. The runner stops provider calls on errors including HTTP 429. It does not know account-wide daily or token quotas. Budget interruptions are skipped and provider failures are reported separately. Measured latency includes pacing. No external model is used as a judge.
+
+### Observed Gemini fixture runs
+
+| Case | Retrieval recall | Fact coverage | Automated checks | Manual review |
+| --- | --- | --- | --- | --- |
+| Status | 1/1 | 2/2 | Passed | Required |
+| Readiness | 4/4 | 4/4 | Passed | Required |
+
+These two saved runs used real Gemini calls against frozen Beacon fixtures. Readiness latency included intentional rate limiting. These individual observations are separate from the mocked regression results above. They establish neither general model accuracy nor a performance improvement.

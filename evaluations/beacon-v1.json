@@ -1,0 +1,56 @@
+{
+  "I1": {
+    "title": "R1 Export open milestones as CSV",
+    "body": "Release managers need title, owner and due date sorted by due date.",
+    "status": "open",
+    "milestone": "Project Beacon code freeze"
+  },
+  "I2": {
+    "title": "R2 Enforce workspace isolation",
+    "body": "Return no records for cross-workspace exports and log an audit event.",
+    "status": "open",
+    "milestone": "Project Beacon code freeze"
+  },
+  "I3": {
+    "title": "R3 Verify export performance",
+    "body": "Export 5,000 milestones in under 10 seconds in staging.",
+    "status": "open",
+    "milestone": "Project Beacon code freeze"
+  },
+  "I4": {
+    "title": "B-17 Provision a second staging workspace",
+    "body": "Mira owns provisioning by 8 January 2027. QA must attach a passing R2 audit log check before closure.",
+    "status": "closed",
+    "milestone": "Project Beacon QA decision"
+  },
+  "I5": {
+    "title": "B-21 Resolve slow exports",
+    "body": "The R3 benchmark took 14 seconds. Dev owns query tuning and a repeat benchmark by 11 January 2027.",
+    "status": "open",
+    "milestone": "Project Beacon QA decision"
+  },
+  "I6": {
+    "title": "Confirm production approval",
+    "body": "Verify QA sign-off on 14 January before the 15 January 2027 planned deployment. Confirm the exact time separately.",
+    "status": "open",
+    "milestone": "Project Beacon rollout"
+  },
+  "M1": {
+    "title": "Project Beacon code freeze",
+    "body": "Freeze code and submit R1 through R3 test results.",
+    "due_on": "2027-01-12",
+    "status": "open"
+  },
+  "M2": {
+    "title": "Project Beacon QA decision",
+    "body": "QA approval requires B-17 and B-21 to be closed.",
+    "due_on": "2027-01-14",
+    "status": "open"
+  },
+  "M3": {
+    "title": "Project Beacon rollout",
+    "body": "Roll out only after QA approval. Otherwise replan on 18 January.",
+    "due_on": "2027-01-15",
+    "status": "open"
+  }
+}

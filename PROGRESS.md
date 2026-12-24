@@ -172,3 +172,14 @@ These four requests are individual observations. They do not establish represent
 | B-21 ownership | Normal ownership query |
 
 These observations cover individual interactions only. No additional call counts, accuracy or general security effectiveness are inferred.
+
+## Beacon evaluation framework v1
+
+- [x] Guardrails committed as dc225b17d74fb885b00ebd8ff3b657f7f38b0ca1. Push to origin/main failed because GitHub credentials were unavailable.
+- [x] Froze nine fictional records and 44 regression cases. Reserved five additional held-out cases without running them.
+- [x] Offline comparison with lexical retrieval and mocked generation. Guarded passed 44/44 with 58/58 retrieval matches and 68/68 supported fact assertions. Traditional passed 26/36, failed 10 and skipped 8, with 35/48 retrieval matches and 43/58 supported fact assertions. All 44 unguarded agent cases were skipped because no separate implementation exists.
+- [x] In this single offline run, average / p95 case times were 19.65 / 28.67 ms guarded and 2.19 / 2.65 ms traditional. Zero real model calls. Mock token counts are unavailable. These are harness observations only.
+- [x] Seven evaluation tests passed among 120 isolated in-process backend tests. Two frontend tests and the production build passed.
+- [x] Inspected two saved Gemini fixture reports. Status passed with recall 1/1 and fact coverage 2/2. Readiness passed with recall 4/4 and fact coverage 4/4. Its elapsed time includes intentional pacing. These observations are separate from mocked regressions and do not establish general accuracy.
+- [ ] Both answers require manual review. Held-out cases remain reserved.
+- [x] Full offline discovery passed 129/129 tests on Windows with Python 3.12, including all nine previously unverified MCP child-process tests. The local verification launcher restricted network access and allowed the Python stdio fixtures.
