@@ -1,4 +1,4 @@
-# ProjectPulse-AI progress
+# PulseAI progress
 
 ## 22 December 2026
 
@@ -112,3 +112,32 @@
 - [x] Added typed health, chat, history and preference routes with server-selected repository and transport, loopback hosting and local CORS.
 - [x] Passed 99 offline tests including six API tests. A separate Uvicorn loopback smoke test used temporary storage and verified health, docs, OpenAPI, history, preferences, clarification and shutdown.
 - [x] User verified the live FastAPI health endpoint, conversational follow-up resolution for B-21, MCP tool execution and cited answers.
+
+## React workspace
+
+- [x] Reviewed and committed verified FastAPI milestone 803fbbadcaa9ef2498732c58132f960dd9aaf91d.
+- [x] Implemented responsive React, TypeScript and Vite chat, source details, execution inspector, memory controls, connection status and recovery.
+- [x] Passed 99 backend tests, TypeScript build, citation URL checks and Chrome integration against local FastAPI with temporary SQLite and mocked dependencies. Tested CORS, B-21 follow-up, session and preference controls, error recovery and untrusted content.
+- [x] Visually inspected desktop (1440x900 and 1280x800) and mobile (390x844) layouts.
+- [x] Ran live workspace checks. See the mixed results below.
+
+## PulseAI branding and compound answers
+
+- [x] Updated visible branding without moving project paths. Reserved separate scrolling space for the final response and citations.
+- [x] Reproduced coverage gaps with the Beacon setup fixture, a stopped planner and incomplete generated responses. Expanded scoped requirement retrieval and prioritized current issue and release evidence within existing tool budgets.
+- [x] Passed 106 backend tests, including seven new Beacon regressions. Both frontend tests and the production build passed. Chrome checked the browser title and final citation position above the composer on desktop and mobile. Vite emitted non-blocking Lucide directive warnings.
+- [x] Repeated the three frontend questions and recorded retrieval and answer quality separately.
+
+## 24 December 2026 | Live frontend verification
+
+The user reported mixed results in the live Beacon workspace.
+
+- The frontend displayed PulseAI branding and retrieved all three release requirements (R1, R2 and R3).
+- Live MCP evidence verified B-21's status and ownership.
+- The production readiness query retrieved live issues, milestones and both blockers (B-17 and B-21).
+- Citation repair failed. The safety fallback returned cited evidence, leaving the requested synthesis incomplete.
+
+### Evaluation follow-up
+
+- [ ] Check answers for repeated facts and redundant wording.
+- [ ] Evaluate whether the answer connects blockers, QA impact and deadlines into a complete readiness assessment. Score synthesis separately from retrieval coverage and citation validity.

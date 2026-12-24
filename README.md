@@ -1,6 +1,6 @@
-# ProjectPulse-AI
+# PulseAI
 
-A planned agentic retrieval-augmented generation system for answering project questions with traceable evidence from live GitHub activity and project documents.
+PulseAI answers project questions using cited evidence from synchronized GitHub records, live GitHub tools and local document demos.
 
 The local demo ranks passages from three fictional Project Beacon documents using MiniLM and cosine similarity.
 
@@ -271,7 +271,7 @@ Check the second resolved_question, answer, citation URL and live transport in t
 | Method and path | Behavior |
 | --- | --- |
 | GET /health | Local readiness, repository and transport |
-| POST /chat | Accepts only session_id and question (1�1000 characters after trimming) |
+| POST /chat | Accepts only session_id and question (1–1000 characters after trimming) |
 | GET or DELETE /history/{session_id} | Read turn summaries or clear this session |
 | GET /preferences | List the current repository preferences |
 | PUT /preferences/{name} | Set detail to concise or detailed, or sources to compact or full |
@@ -285,6 +285,51 @@ Invoke-RestMethod "$base/preferences/detail" -Method Delete
 Invoke-RestMethod "$base/history/api-demo" -Method Delete
 ```
 
-Use labels of 1�64 letters, digits, dots, underscores or hyphens. API chats keep six turns, so use a separate label from CLI sessions with larger windows. Session labels provide no authentication. This server is for one trusted local user. Other local processes can read and change local memory. Keep credentials out of requests. CORS allows http://localhost:5173 and http://127.0.0.1:5173. Keep the server on loopback.
+Use labels of 1–64 letters, digits, dots, underscores or hyphens. API chats keep six turns, so use a separate label from CLI sessions with larger windows. Session labels provide no authentication. This server is for one trusted local user. Other local processes can read and change local memory. Keep credentials out of requests. CORS allows http://localhost:5173 and http://127.0.0.1:5173. Keep the server on loopback.
 
 Errors return a safe detail string. Check the request or clarify a reference on 422, wait before retrying on 429, and check local storage or service configuration on 503.
+
+## React workspace
+
+Use two PowerShell terminals from the project root. The examples assume the Python environment, Gemini configuration and synchronized repository described above. Use Node.js 24 and Chrome for the browser tests.
+
+**Terminal 1 — FastAPI**
+
+```powershell
+$env:PULSE_MCP_REPOSITORY = "Yash-R09/Beacon-Workspace"
+$env:PULSE_TOOL_MODE = "mcp"
+.\.venv\Scripts\python.exe -m backend.api.main
+```
+
+**Terminal 2 — Vite**
+
+```powershell
+Set-Location frontend
+npm.cmd ci
+npm.cmd run dev
+```
+
+Run npm.cmd ci only on first setup or after dependency changes. Open [PulseAI](http://127.0.0.1:5173). Vite uses a strict port to match FastAPI's CORS policy. Stop each process with Ctrl+C.
+
+The API defaults to http://127.0.0.1:8000. To change it, copy frontend/.env.example to frontend/.env.local, set VITE_API_URL to a local HTTP origin and restart Vite. Vite variables are public. Keep all credentials exclusively in the backend environment. Only run on a trusted local machine. Session labels do not authenticate users.
+
+### Live walkthrough
+
+1. Confirm the repository, transport and backend status. On a phone-sized screen use the top-left menu for the sidebar.
+2. Choose New session and enter a label such as web-review. Enter an existing label to resume its context.
+3. Ask "Check the current status of B-21." and then "Is it still open?" Check the resolved question, current status, source URL and retrieval time.
+4. Open Execution inspector for the latest turn or Inspect run under an earlier answer. Compare local semantic search with the live tool transport. Try the Open issues prompt and submit it for a multi-record answer.
+5. Ask "What are the release requirements for Project Beacon?" Check the individual numbered requirements against the synchronized issues. Then ask "What is B-21's current status and who owns the fix?" Verify the live issue and the basis for ownership.
+6. Ask "Is production ready? Explain blockers, QA impact and deadlines." Inspect both live lists, any additional issue lookups and the source dates. Missing evidence should be explicit. Milestone dates alone do not establish release approval or an exact rollout time.
+7. Open Memory history for saved summaries. Full chat and inspector data stay in the page until reload. Repository preferences affect other sessions too. Compact collapses source details. Selecting Default removes the saved preference.
+
+### Frontend verification
+
+Stop the Vite dev server first. Run these from frontend with the project's virtual environment installed.
+
+```powershell
+npm.cmd run build
+npm.cmd test
+```
+
+Tests use local Chrome via Playwright Core. They launch Vite on 5173 and a temporary FastAPI server on a free loopback port. SQLite is temporary and external dependencies are mocked. No GitHub or Gemini access is needed. Set PULSE_SHOTS to a temporary directory to save browser screenshots.

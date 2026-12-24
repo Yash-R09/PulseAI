@@ -39,7 +39,7 @@ def settings():
 def generate(question, sources, *, repair=None, detail=None):
     fields = ("id", "text", "repository", "source_type", "title", "status", "synced_at", "url",
               "origin", "retrieved_at", "complete", "updated_at", "number",
-              "reference", "closed_at", "due_on", "due_precision")
+              "reference", "assignees", "closed_at", "due_on", "due_precision")
     evidence = [{key: s[key] for key in fields if key in s} for s in sources]
     ids = [s["id"] for s in sources]
     prompt = json.dumps({"question": question, "allowed_ids": ids, "evidence": evidence},

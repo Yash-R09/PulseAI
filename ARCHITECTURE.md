@@ -143,3 +143,21 @@ The CLI and API call the same conversation service. The agent retains its local 
 Each SQLite connection stays on one worker. API chats use the default six-turn window. History reads and preference operations use the maximum window to preserve longer CLI histories. Preferences remain repository-wide. API citations include structured metadata regardless of the CLI display preference.
 
 The response schema exposes cited metadata and node and tool diagnostics. It omits raw tool data, call arguments, planner prompts and internal state. Validation failures omit submitted values. Chat screens configured GitHub and Gemini secrets and recognized credential patterns before returning content. Latency measures time inside the chat handler including its lock wait. The health endpoint does not probe GitHub or Gemini.
+
+## React workspace boundary
+
+Vite serves the React and TypeScript client on IPv4 loopback port 5173. Plain CSS handles the desktop sidebar, mobile drawer and native inspector dialog. Icons and fonts are bundled locally. VITE_API_URL accepts a loopback HTTP origin. The client sends only a session label and question to chat. FastAPI owns repository scope, tool transport, credentials, budgets and evidence validation.
+
+The UI reads /health on connection and refresh. History and preferences load from the server on session changes. React keeps the session list, full messages and per-turn traces in page memory. Reopening a label after reload restores server-side context and structured summaries. There is no transcript or session-list endpoint. Preference changes use PUT and returning to Default uses DELETE. Clearing history requires confirmation.
+
+Answers and titles render as React text. Only matching citation IDs with HTTPS GitHub issue, pull request or milestone paths inside the configured repository become links. Other references remain plain text. The inspector shows returned node and tool timings and separates generation mode from transport. Browser-local timestamps identify when live or snapshot evidence was retrieved.
+
+## PulseAI answer coverage
+
+The previous three-chunk snapshot search could omit numbered requirement issues. A stopped plan could skip a live issue lookup, and a broad list shortcut could discard the analytical parts of a question. These are reproducible failure paths. The original live model decisions were not captured.
+
+Requirement searches use up to 12 scoped chunks within one retrieval call. This bounded sample can include closed requirements and does not prove repository-wide completeness. The agent recognizes requested topics and reserves existing follow-up slots for current ticket lookups or release reviews. A release review reads open issues and milestones, then checks missing issue references from live milestone descriptions within the same two-round, five-call budget. Missing from an open list does not imply closed.
+
+Only narrow inventory and identity questions bypass generation. Compound prompts ask for each topic. The final check supplements missing numbered requirements, live ownership, blocker states, QA conditions and milestone dates from the selected evidence. GitHub assignees take precedence over explicitly attributed ownership in issue descriptions. Unsupported aspects are flagged. All added facts use the final source mapping and pass citation validation. These checks are heuristic and do not verify the truth of generated prose.
+
+The chat message pane scrolls independently. The composer occupies its own non-shrinking row with space below the final citation, including at mobile widths.

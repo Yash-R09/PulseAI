@@ -8,6 +8,7 @@ from google.genai import types
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from backend.agent.coverage import priority_calls, references, release_review, requested, supplement
 from backend.agent.tools import TOOLS, ToolCall, dispatch
 from backend.agent.state import WorkflowState
 from backend.memory.rewrite import REFERENCE
@@ -30,6 +31,7 @@ class Plan(BaseModel):
 def plan_searches(state):
     prompt = {
         "question": state["question"],
+        "requested_aspects": sorted(requested(state["question"])),
         "tools": {name: fn.__doc__ for name, (_, fn) in TOOLS.items()},
         "previous_calls": [c.model_dump() for c in state["executed"]],
         "evidence": [{k: hit.get(k) for k in ("title", "status", "number", "reference", "text", "origin", "complete", "due_precision")}
@@ -83,13 +85,13 @@ LIST_TOOLS = {"issue": "list_open_issues", "milestone": "list_milestones"}
 def required_lists(question):
     """Reserve live reads for plain inventories, leaving analysis to the planner."""
     q = normalize(question).removesuffix(" only")
-    if re.search(r"#[0-9]+|\b[a-z]+-\d+\b", q):
-        return []
-    if re.search(r"\b(why|explain|compare|risks?|recommend|prioritize|assigned|closed issues|"
-                 r"overdue|blocked|blocking|affected|related|linked|labeled|excluding|except|"
-                 r"should|might|could|without|don't|not|only|impact|analyze)\b", q):
-        return []
-    if re.search(r"\b(?:issues|milestones) (?:for|by|in|due before|due after|with label|that block)\b", q):
+    # Only bypass generation when every word fits what the list renderer can answer.
+    inventory = set(("list show how many what are which give me all every current currently live "
+                     "enumerate open github issue issues milestone milestones and with their "
+                     "deadlines dates due date deadline is the exact rollout release time confirmed "
+                     "please include including that status number numbers titles of in this repo "
+                     "repository project for both there total count").split())
+    if not set(re.findall(r"\w+", q)) <= inventory:
         return []
     if not re.search(r"\b(list|show|how many|what are|which|give|all|every|current|currently|live|enumerate)\b", q):
         return []
@@ -243,11 +245,40 @@ def build_graph(store, mcp_client=None, *, detail=None):
             diagnostic["planner_outcome"] = outcome
             pending = [ToolCall(name=name, arguments={}) for name in names[:capacity]]
             outcome = "required_live" if pending else "stop"
+        else:
+            # Required reads get first use of the same slots as planner proposals.
+            priority = priority_calls(state["question"], requested(state["question"]), state["evidence"])
+            done = {call_key(c) for c in state["executed"]}
+            chosen = []
+            for call in priority + pending:
+                if call_key(call) not in done:
+                    chosen.append(call)
+                    done.add(call_key(call))
+            if chosen[:capacity] != pending:
+                diagnostic["planner_outcome"] = outcome
+                outcome = "required_live"
+            pending = chosen[:capacity]
         return {"pending": pending, "trace": state["trace"] + [event("plan", start, outcome=outcome, **diagnostic)]}
 
     def finish(state: WorkflowState):
         start = perf_counter()
+        question = state["question"]
+        topics = requested(question)
         hits = state["evidence"]
+        compound = len(topics) > 1 or "requirements" in topics or release_review(topics)
+        if release_review(topics) and "requirements" not in topics:
+            hits = [h for h in hits if h.get("origin") == "live"]
+        if references(question) and "ownership" in topics:
+            # An old ticket body may name a former owner, even on a failed live lookup.
+            hits = [h for h in hits if h.get("origin") == "live" and h.get("complete")]
+
+        def unavailable():
+            return {"final_answer": "Evidence unavailable for " + ", ".join(sorted(topics)) + ".",
+                    "citations": [], "evidence": [],
+                    "trace": state["trace"] + [event("generate", start, mode="unavailable")]}
+
+        if not hits and (compound or "ownership" in topics) and not required_lists(question):
+            return unavailable()
         partial = [h for h in hits if h.get("complete") is False and h["source_type"] == "summary"]
         ref = status_reference(state["question"])
         matches = [h for h in hits if ref and h.get("reference") == ref
@@ -268,27 +299,39 @@ def build_graph(store, mcp_client=None, *, detail=None):
                         "citations": [], "evidence": [],
                         "trace": state["trace"] + [event("generate", start, mode="unavailable")]}
             result = render_lists(sources, kinds, state["question"])
-        elif partial:
+        elif partial and not compound:
             partial_ids = {h["chunk_id"] for h in partial}
             summaries = [s for s in sources if s["chunk_id"] in partial_ids]
             answer = " ".join(f"{s['text']} [{s['id']}]" for s in summaries)
             result = result_for(answer, sources, mode="partial")
         else:
             try:
-                result = answer_from_sources(state["question"], sources, detail=detail)
+                prompt = question
+                if compound:
+                    prompt += ("\nAddress each requested aspect separately: " + ", ".join(sorted(topics))
+                               + ". Include each matching requirement and its acceptance criteria when requested. "
+                               "Use live evidence for current facts. Explicitly flag missing information.")
+                result = answer_from_sources(prompt, sources, detail=detail)
             except GenerationError:
-                if not any(h.get("reference") for h in hits):
+                if not compound and not any(h.get("reference") for h in hits):
                     raise
-                result = {"answer": "Additional details could not be generated.",
-                          "sources": sources, "mode": "lookup_only"}
+                result = {"answer": INSUFFICIENT, "sources": sources, "mode": "lookup_only"}
 
         # A status word elsewhere in a compound answer may refer to a different issue.
         for hit in result["sources"]:
             if not hit.get("reference") or resolved:
                 continue
             fact = issue_fact(hit, hit["id"])
-            if fact not in result["answer"]:
+            if result["answer"] == INSUFFICIENT:
+                result["answer"] = fact
+            elif fact not in result["answer"]:
                 result["answer"] = fact + " " + result["answer"]
+        if not kinds and not resolved and (compound or "ownership" in topics) and sources:
+            result["answer"] = supplement(result["answer"], question, topics, sources)
+            if result["answer"] == INSUFFICIENT:
+                return unavailable()
+            if partial:
+                result["answer"] = "Partial live scan. Coverage is incomplete. " + result["answer"]
         failed = any(not call["success"] for step in state["trace"] for call in step.get("calls", []))
         if failed and not kinds and sources and result["answer"] != INSUFFICIENT:
             result["answer"] = "A lookup failed. Evidence may be incomplete. " + result["answer"]
@@ -308,8 +351,13 @@ def build_graph(store, mcp_client=None, *, detail=None):
             if state["rounds"] == 0 and state["retrieval_count"] < MAX_CALLS:
                 return "plan"
             return "generate"
-        if not state["evidence"] or state["rounds"] >= MAX_ROUNDS or state["retrieval_count"] >= MAX_CALLS:
+        if state["rounds"] >= MAX_ROUNDS or state["retrieval_count"] >= MAX_CALLS:
             return "generate"
+        if not state["evidence"]:
+            attempted = {call_key(c) for c in state["executed"]}
+            priority = priority_calls(state["question"], requested(state["question"]), [])
+            if not any(call_key(c) not in attempted for c in priority):
+                return "generate"
         return "plan"
 
     graph = StateGraph(WorkflowState)

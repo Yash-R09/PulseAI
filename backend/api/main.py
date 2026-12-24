@@ -1,4 +1,4 @@
-"""Loopback-only, single-user HTTP interface for ProjectPulse."""
+"""Loopback-only, single-user HTTP interface for PulseAI."""
 import os
 from contextlib import asynccontextmanager, closing, contextmanager
 from threading import Lock
@@ -48,7 +48,7 @@ def create_app(*, db_path=DEFAULT_DB):
         finally:
             await run_in_threadpool(app.state.store.close)
 
-    app = FastAPI(title="ProjectPulse-AI", lifespan=lifespan,
+    app = FastAPI(title="PulseAI", lifespan=lifespan,
                   responses={code: {"model": Error} for code in (422, 429, 503)})
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
     app.add_middleware(CORSMiddleware,

@@ -45,7 +45,7 @@ def build_server():
             content=[types.TextContent(type="text", text=json.dumps(data))],
         )
 
-    return Server("ProjectPulse-GitHub", on_list_tools=discover, on_call_tool=invoke)
+    return Server("PulseAI-GitHub", on_list_tools=discover, on_call_tool=invoke)
 
 
 async def main():

@@ -32,6 +32,7 @@ def normalize(kind, item):
         "due_on": due,
         "due_precision": "date" if kind == "milestone" and due else None,
         "milestone": item.get("milestone"),
+        "assignees": [user["login"] for user in item.get("assignees") or [] if user.get("login")],
         "labels": item.get("labels") or [],
     }
 

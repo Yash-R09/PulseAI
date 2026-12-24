@@ -8,3 +8,5 @@ __pycache__/
 *.log
 /backend/data/chroma/
 /backend/data/memory/
+/frontend/node_modules/
+/frontend/dist/

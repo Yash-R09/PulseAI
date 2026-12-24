@@ -41,7 +41,9 @@ def now():
 
 def semantic_search(store, connector, args):
     """Search local synchronized passages by meaning. Supply query only."""
-    hits = store.search(args.query, 3, repository=connector.repository)
+    # A release inventory can span several issues, including closed ones.
+    limit = 12 if re.search(r"\b(requirements?|acceptance criteria|specifications?)\b", args.query, re.I) else 3
+    hits = store.search(args.query, limit, repository=connector.repository)
     timestamp = now()
     return [dict(hit, origin="snapshot", retrieved_at=timestamp)
             for hit in hits if hit["repository"] == connector.repository]
@@ -79,6 +81,7 @@ def live_rows(connector, kind, select, title, *, listing=True):
                 f"Due: {record.get('due_on') or 'unspecified'}. {record['body'][:1200]}")
         hits.append(dict(meta, source_id=key, chunk_id=f"{key}#live", text=text,
                          source_type=kind, status=record["status"], title=record["title"],
+                         body=record["body"][:1200], assignees=record.get("assignees", []),
                          number=record["number"], closed_at=record.get("closed_at"),
                          due_on=record.get("due_on"), due_precision=record.get("due_precision"),
                          url=record["url"], source=record["url"], updated_at=record.get("updated_at")))
