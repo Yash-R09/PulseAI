@@ -38,6 +38,28 @@ FIELDS["planner_outcome"] = FIELDS["outcome"]
 FIELDS["repair_failure"] = FIELDS["citation_error"] | FIELDS["category"]
 
 
+DECISIONS = {
+    ("input", "allowed", "screened"),
+    ("input", "blocked", "injection"),
+    ("input", "blocked", "extraction"),
+    ("input", "blocked", "write_request"),
+    ("input", "blocked", "sensitive_input"),
+    ("evidence", "redacted", "sensitive_data"),
+    ("evidence", "filtered", "embedded_instruction"),
+    ("tool", "blocked", "invalid_call"),
+    ("tool", "blocked", "scope_mismatch"),
+    ("output", "redacted", "sensitive_data"),
+}
+
+
+def decision(stage, action, reason):
+    run = _current.get()
+    if run is not None and (stage, action, reason) in DECISIONS:
+        entry = dict(stage=stage, action=action, reason=reason)
+        if entry not in run["guardrails"]:
+            run["guardrails"].append(entry)
+
+
 def sanitized(event):
     row = {k: event[k] if event[k] in allowed else "other"
            for k, allowed in FIELDS.items() if isinstance(event.get(k), str)}
@@ -136,7 +158,7 @@ def observe(fn):
     def invoke(*args, **kwargs):
         start = perf_counter()
         run = dict(trace_id=str(uuid4()), started_at=datetime.now(timezone.utc).isoformat(),
-                   nodes=[], llm_calls=0, input_tokens=0, output_tokens=0,
+                   nodes=[], guardrails=[], llm_calls=0, input_tokens=0, output_tokens=0,
                    known_input_tokens=0, known_output_tokens=0)
         token = _current.set(run)
         result = None

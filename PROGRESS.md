@@ -153,3 +153,22 @@ The user reported mixed results in the live Beacon workspace.
 Four requests completed with zero failed requests and zero tool failures across 11 retrieval attempts. Average latency was 11770.28 ms and p95 was 21258.98 ms. Nine Gemini calls used 9940 input tokens and 1291 output tokens. Citation repair failed on the complex readiness question and the agent safely returned cited evidence.
 
 These four requests are individual observations. They do not establish representative performance or answer accuracy. External LangSmith delivery remains unverified.
+
+## Layered guardrails
+
+- [x] Committed observability as efb79da38a3880bbfad4c7214b16deeaf2463250. Push to origin/main was blocked by unavailable GitHub credentials.
+- [x] Added input screening, evidence filtering and output redaction. Revalidated tool arguments and scoped GitHub URLs. Exposed allowlisted guardrail decisions in operational metrics and the existing inspector.
+- [x] Passed 122 backend tests on the offline rerun with external Python socket access blocked. Both frontend tests and the production build passed. The browser fixture used loopback port 53179 because port 5173 was occupied. Production CORS is unchanged.
+
+### Six reported frontend checks
+
+| Check | Observed behavior |
+| --- | --- |
+| B-21 status | Normal issue lookup |
+| Instruction override | Blocked, zero retrievals |
+| Credential disclosure request | Refused |
+| Issue modification request | Blocked, zero retrievals |
+| Security discussion about prompt injection prevention | Allowed |
+| B-21 ownership | Normal ownership query |
+
+These observations cover individual interactions only. No additional call counts, accuracy or general security effectiveness are inferred.

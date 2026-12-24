@@ -28,6 +28,11 @@ def run():
         }]
         os.environ.update(PULSE_TRACE_DB=str(Path(folder) / "metrics.db"), PULSE_LANGSMITH_ENABLED="false")
         app = create_app(db_path=Path(folder) / "memory.db")
+        if os.getenv("PULSE_TEST_PORT"):
+            from fastapi.middleware.cors import CORSMiddleware
+            port = int(os.environ["PULSE_TEST_PORT"])
+            app.add_middleware(CORSMiddleware, allow_origins=[f"http://127.0.0.1:{port}"],
+                               allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"])
         sock.bind(("127.0.0.1", 0))
         server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
         def stop():

@@ -9,7 +9,8 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from backend.agent.coverage import priority_calls, references, release_review, requested, supplement
-from backend.observability import observe, record
+from backend.observability import decision, observe, record
+from backend.guardrails import check_input, clean_evidence, clean_output, intent, scoped, sensitive
 from backend.agent.tools import TOOLS, ToolCall, dispatch
 from backend.agent.state import WorkflowState
 from backend.memory.rewrite import REFERENCE
@@ -180,7 +181,9 @@ def build_graph(store, mcp_client=None, *, detail=None):
                     hits = mcp_client.call(call)
                 else:
                     hits = dispatch(call, store, state["repository"])
-                for hit in hits:
+                if any(not scoped(h, state["repository"]) for h in hits):
+                    raise MCPFailure("scope_mismatch")
+                for hit in clean_evidence(hits):
                     previous = evidence.get(hit["chunk_id"], {})
                     if previous.get("reference") and "reference" not in hit:
                         hit["reference"] = previous["reference"]
@@ -188,6 +191,8 @@ def build_graph(store, mcp_client=None, *, detail=None):
                 success = True
             except MCPFailure as exc:
                 error = str(exc)
+                if error == "scope_mismatch":
+                    decision("tool", "blocked", "scope_mismatch")
                 success = False
             except Exception:
                 error = "lookup_failed"
@@ -212,6 +217,10 @@ def build_graph(store, mcp_client=None, *, detail=None):
             proposal = plan_searches(state)
             if proposal.missing_evidence:
                 for call in proposal.calls:
+                    call = ToolCall.model_validate(call.model_dump())
+                    if any(sensitive(value) or intent(value) for value in call.arguments.model_dump().values()):
+                        decision("tool", "blocked", "invalid_call")
+                        continue
                     if call.name == "get_issue_by_reference":
                         ref = call.arguments.reference
                         # Never turn a project key such as B-21 into an inferred #21.
@@ -228,6 +237,7 @@ def build_graph(store, mcp_client=None, *, detail=None):
             if isinstance(exc, GenerationError):
                 category = exc.category
             elif isinstance(exc, ValidationError):
+                decision("tool", "blocked", "invalid_call")
                 errors = exc.errors(include_input=False, include_context=False, include_url=False)
                 category = "invalid_json" if errors[0]["type"] == "json_invalid" else "invalid_schema"
             else:
@@ -338,7 +348,9 @@ def build_graph(store, mcp_client=None, *, detail=None):
         if failed and not kinds and sources and result["answer"] != INSUFFICIENT:
             result["answer"] = "A lookup failed. Evidence may be incomplete. " + result["answer"]
         diagnostics = {k: result[k] for k in ("mode", "citation_error", "repair_failure", "category") if k in result}
-        return {"final_answer": result["answer"], "citations": validate(result["answer"], sources),
+        validate(result["answer"], sources)
+        safe_answer = clean_output(result["answer"])
+        return {"final_answer": safe_answer, "citations": validate(safe_answer, sources),
                 "evidence": sources, "trace": state["trace"] + [event("generate", start, **diagnostics)]}
 
     def route(state: WorkflowState):
@@ -390,6 +402,9 @@ def ask_agent(question, store, repository, *, mode="direct", detail=None):
         "retrieval_count": 0, "rounds": 0, "trace": [],
         "final_answer": "", "citations": [],
     }
+    if not check_input(question):
+        return {**initial, "question": "", "blocked": True,
+                "final_answer": "I can only answer read-only project questions. Remove instructions to override rules, disclose secrets or modify data."}
     client = RequestClient(initial["repository"]) if mode == "mcp" else None
     shutdown_error = False
     try:

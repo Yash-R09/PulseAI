@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from backend.guardrails import scoped
+from backend.observability import decision
 from backend.connectors.github import GitHubConnector, GitHubError
 
 
@@ -44,9 +46,11 @@ def semantic_search(store, connector, args):
     # A release inventory can span several issues, including closed ones.
     limit = 12 if re.search(r"\b(requirements?|acceptance criteria|specifications?)\b", args.query, re.I) else 3
     hits = store.search(args.query, limit, repository=connector.repository)
+    if any(not scoped(hit, connector.repository) for hit in hits):
+        decision("tool", "blocked", "scope_mismatch")
     timestamp = now()
     return [dict(hit, origin="snapshot", retrieved_at=timestamp)
-            for hit in hits if hit["repository"] == connector.repository]
+            for hit in hits if scoped(hit, connector.repository)]
 
 
 def live_rows(connector, kind, select, title, *, listing=True):
@@ -125,6 +129,7 @@ TOOLS = {
 
 
 def dispatch(call: ToolCall, store, repository: str):
+    call = ToolCall.model_validate(call.model_dump())
     owner, _, repo = repository.partition("/")
     connector = GitHubConnector(owner, repo)
     schema, handler = TOOLS[call.name]

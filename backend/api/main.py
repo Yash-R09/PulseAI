@@ -4,7 +4,6 @@ from contextlib import asynccontextmanager, closing, contextmanager
 from threading import Lock
 from time import perf_counter
 
-from dotenv import dotenv_values
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,22 +15,12 @@ from backend.ingestion.sync import GitHubStore
 from backend.mcp.contract import repository
 from backend.memory.rewrite import Clarification
 from backend.observability import request_window
-from backend.memory.service import CREDENTIAL, chat
+from backend.memory.service import chat
+from backend.guardrails import MASK, sensitive
 from backend.memory.store import DEFAULT_DB, MemoryStore
-from backend.rag.generator import ENV_FILE, GenerationError
+from backend.rag.generator import GenerationError
 from .schemas import (ChatRequest, ChatResponse, Citation, Error, Health,
                       Preference, PreferenceName, Preferences, Session, Turn)
-
-
-def contains_secret(text):
-    if CREDENTIAL.search(text):
-        return True
-    local = dotenv_values(ENV_FILE, interpolate=False)
-    for key in ("GITHUB_TOKEN", "GH_TOKEN", "GEMINI_API_KEY", "GOOGLE_API_KEY", "LANGSMITH_API_KEY"):
-        for value in (os.getenv(key), local.get(key)):
-            if value and value.strip() and value.strip() in text:
-                return True
-    return False
 
 
 def create_app(*, db_path=DEFAULT_DB):
@@ -92,8 +81,6 @@ def create_app(*, db_path=DEFAULT_DB):
     def ask(body: ChatRequest) -> ChatResponse:
         start = perf_counter()
         with request_window(start), gate, memory(body.session_id, window=6) as db:
-            if contains_secret(body.question):
-                raise HTTPException(422, "Remove credentials before asking a question.")
             resolved, result = chat(db, app.state.store, body.question, app.state.mode)
             evidence = {row["id"]: row for row in result["evidence"]}
             response = ChatResponse(
@@ -102,7 +89,7 @@ def create_app(*, db_path=DEFAULT_DB):
                 citations=[Citation.model_validate(evidence[key]) for key in result["citations"]],
                 trace=result["trace"], retrieval_count=result["retrieval_count"],
                 latency_ms=round((perf_counter() - start) * 1000, 2))
-            if contains_secret(response.model_dump_json()):
+            if any(c.title == MASK for c in response.citations) or sensitive(response.model_dump_json()):
                 raise HTTPException(503, "Response withheld because it contains sensitive data.")
             return response
 

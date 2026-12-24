@@ -1,16 +1,21 @@
 import re
 
+from backend.guardrails import check_input, clean_evidence, clean_output, scoped, sensitive
+
 from .citations import CitationError, fallback, final_sources, result_for, validate
 from .generator import GenerationError, INSUFFICIENT, generate
 
 
 def ask(question, store, top_k=3, *, repository=None):
+    if not check_input(question):
+        raise ValueError("Only read-only project questions are supported.")
     hits = []
     if question.strip():
         if repository is None:
             hits = store.search(question, top_k)
         else:
-            hits = store.search(question, top_k, repository=repository)
+            hits = [row for row in store.search(question, top_k, repository=repository)
+                    if scoped(row, repository.strip().lower())]
     return answer_from_hits(question, hits)
 
 
@@ -34,6 +39,9 @@ def validate_generated(answer, sources):
 
 def answer_from_sources(question, sources, *, detail=None):
     """One generation and at most one citation repair against the same source list."""
+    if sensitive(question):
+        raise ValueError("Remove credentials and sensitive details before asking.")
+    sources = clean_evidence(sources)
     if not sources:
         return result_for(INSUFFICIENT, sources)
 
@@ -65,4 +73,4 @@ def answer_from_sources(question, sources, *, detail=None):
         lines.append("The milestone dates do not verify an exact release time.")
         answer = "\n".join(lines)
 
-    return result_for(answer, sources, **diagnostics)
+    return result_for(clean_output(answer), sources, **diagnostics)

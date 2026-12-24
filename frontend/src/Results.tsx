@@ -112,6 +112,13 @@ export function Inspector({ entry }: { entry?: Exchange }) {
       </div>
       {m && (
         <>
+          <h4>Guardrails</h4>
+          {m.guardrails?.map(({ stage, action, reason }) => (
+            <div className="step" key={stage + reason}>
+              <b>{stage} · {action}</b>
+              <small>{label(reason)}</small>
+            </div>
+          ))}
           <small>Trace ID <code>{r.trace_id}</code></small>
           <div className="metrics">
             <div>Gemini calls<strong>{m.llm_calls}</strong></div>

@@ -90,7 +90,10 @@ class ToolTests(unittest.TestCase):
     def test_timeout_and_redaction(self):
         self.get.side_effect = httpx.ReadTimeout("private-test-value")
         self.send.side_effect = [plan(LOOKUP), plan(), SimpleNamespace(text="Snapshot [S1]")]
-        result = ask_agent("private-test-value", self.store, REPO)
+        with self.assertRaises(ValueError):
+            ask_agent("private-test-value", self.store, REPO)
+        self.send.assert_not_called()
+        result = ask_agent("Project background?", self.store, REPO)
         self.assertEqual(result["retrieval_count"], 2)
         self.assertIn("lookup failed", result["final_answer"])
         self.assertFalse(result["trace"][2]["calls"][0]["success"])

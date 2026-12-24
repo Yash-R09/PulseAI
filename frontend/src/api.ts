@@ -33,6 +33,7 @@ type Step = {
 export type Result = {
   trace_id: string
   metrics: {
+    guardrails: { stage: string; action: string; reason: string }[]
     agent_ms: number
     llm_calls: number
     input_tokens: number | null

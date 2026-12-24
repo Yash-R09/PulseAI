@@ -68,7 +68,14 @@ class Event(BaseModel):
     transport: str | None = None
 
 
+class GuardrailDecision(BaseModel):
+    stage: str
+    action: str
+    reason: str
+
+
 class Metrics(BaseModel):
+    guardrails: list[GuardrailDecision]
     agent_ms: float
     llm_calls: int
     input_tokens: int | None

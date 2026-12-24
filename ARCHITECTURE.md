@@ -169,3 +169,15 @@ The agent boundary allocates a UUID and a context-local accumulator. Existing gr
 Each invocation writes one JSON record in a separate SQLite transaction. The API defers publishing until after releasing the chat lock. Request time includes waiting for that lock and memory work. Agent time includes graph execution and MCP cleanup. CLI request time equals agent time. Timings exclude telemetry I/O and HTTP serialization. Synchronous optional export may add client-visible latency. The summary uses nearest-rank p95 across stored requests. Local storage has no automatic retention policy.
 
 Automatic LangSmith graph tracing is disabled inside the invocation. Explicit export uses the installed LangSmith SDK with runtime enrichment and batching disabled, empty inputs and outputs, and the same sanitized record as local storage. Each sink fails independently. There is no export retry queue. The local traces database is separate from conversation memory and model storage.
+
+## Layered agent guardrails
+
+The chat service rejects recognized sensitive input before rewriting. The agent checks the resolved question before creating an MCP session or retrieving evidence. Blocked policy requests return a fixed refusal and skip memory writes. Only validated intent summaries and references from accepted questions can enter conversation memory.
+
+Snapshot and live reads are bound to the application repository. Source metadata and supplied GitHub URLs must agree with that scope. Evidence is copied and screened before planning, coverage checks, generation and deterministic rendering. The traditional pipeline also screens retrieved documents. Suspicious segments are removed while adjacent factual sentences can survive. Screening does not mutate the source index.
+
+Authorization is independent of instruction detection. The planner's typed schema forbids extra fields. Python revalidates proposed calls and dispatches only registered read-only tools. The model cannot provide repository arguments. The MCP client and server enforce their separate allowlist, repository configuration and result checks. Direct GitHub reads remain GET-only. Filtering cannot prevent all unwanted combinations of approved reads within the existing budget.
+
+Generated citations are checked before redaction. The final answer must still pass citation validation after screening. Existing single-repair and evidence fallback limits apply. The API withholds a response if a secret survives screening or a cited title is entirely redacted. No classifier or additional Gemini invocation is used.
+
+Operational traces accept only enumerated guardrail triples and deduplicate them per invocation. No matching fragments or raw exceptions enter guardrail telemetry. These events document screening decisions, not proof that all sensitive content was found. User input is still visible to the originating browser and the ephemeral CLI debug trace can contain accepted queries.

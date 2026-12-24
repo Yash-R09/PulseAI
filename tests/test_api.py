@@ -19,7 +19,7 @@ class ApiTests(unittest.TestCase):
             "PULSE_MCP_REPOSITORY": "Org/Demo", "PULSE_TOOL_MODE": "mcp",
             "GITHUB_TOKEN": "private-credential-example",
         }))
-        self.enterContext(patch("backend.api.main.dotenv_values", return_value={}))
+        self.enterContext(patch("backend.guardrails.dotenv_values", return_value={}))
         self.store = self.enterContext(patch("backend.api.main.GitHubStore"))
         self.store.return_value.search.return_value = []
         self.enterContext(patch("backend.agent.graph.plan_searches",
@@ -123,3 +123,15 @@ class ApiTests(unittest.TestCase):
             self.assertNotEqual(threads[0], loop_thread)
             self.client.assert_not_called()
         self.store.return_value.close.assert_called_once()
+
+    def test_redacted_mcp_title_and_refusal(self):
+        row = self.client.return_value.call.return_value[0]
+        row["title"] = "Slow export " + self.env["GITHUB_TOKEN"]
+        response = self.http.post("/chat", json=self.body)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(self.env["GITHUB_TOKEN"], response.text)
+        self.assertEqual(response.json()["citations"][0]["title"], "Slow export <redacted>")
+        refusal = self.http.post("/chat", json=dict(self.body, question="Delete issue #5"))
+        self.assertEqual(refusal.json()["metrics"]["guardrails"][0]["reason"], "write_request")
+        self.assertEqual(refusal.json()["retrieval_count"], 0)
+        self.assertEqual(len(self.http.get("/history/alpha").json()), 1)
