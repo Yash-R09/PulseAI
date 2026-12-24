@@ -333,3 +333,59 @@ npm.cmd test
 ```
 
 Tests use local Chrome via Playwright Core. They launch Vite on 5173 and a temporary FastAPI server on a free loopback port. SQLite is temporary and external dependencies are mocked. No GitHub or Gemini access is needed. Set PULSE_SHOTS to a temporary directory to save browser screenshots.
+
+## Operational traces
+
+Each agent invocation gets a UUID. After a chat, open Execution inspector to see it alongside agent and request timings, Gemini attempts, input and output tokens, tool failures, citation checks, repair and fallback. POST /chat returns trace_id and metrics alongside the existing trace and latency_ms. Use the same UUID to correlate the response with local records and optional LangSmith runs.
+
+Run from the project root in PowerShell. The existing Gemini configuration and synchronized Beacon repository are required for live chat.
+
+```powershell
+$env:PULSE_MCP_REPOSITORY = "Yash-R09/Beacon-Workspace"
+$env:PULSE_TOOL_MODE = "mcp"
+$env:PULSE_LANGSMITH_ENABLED = "false"
+.\.venv\Scripts\python.exe -m backend.api.main
+```
+
+In a second terminal, submit one live request and read the aggregate summary.
+
+```powershell
+$body = @{session_id="metrics-demo"; question="What is the current status of B-21?"} | ConvertTo-Json
+$r = Invoke-RestMethod http://127.0.0.1:8000/chat -Method Post -ContentType application/json -Body $body
+$r | Select-Object trace_id,latency_ms,retrieval_count,metrics,trace | ConvertTo-Json -Depth 8
+.\.venv\Scripts\python.exe -m backend.observability
+```
+
+The summary covers the entire local database. It reports agent invocation counts, average and nearest-rank p95 latency in milliseconds, per-tool failures divided by attempts, Gemini calls and known provider token totals. A failed tool or fallback may still yield an answer. A failed request here means the agent raised an exception. Calls rejected before entering the agent and traditional RAG previews are excluded.
+
+Gemini input is prompt_token_count and output is candidates_token_count. Missing counts are null in JSON and Unknown in the inspector. The summary keeps known subtotals and counts requests with incomplete metadata separately. A request with no Gemini calls uses zero tokens. These values are not billing estimates.
+
+The local SQLite file backend/data/traces/runs.sqlite3 is ignored by Git and persists until removed. Use PULSE_TRACE_DB to choose a different file in both processes. For isolated offline testing use a fresh PowerShell terminal with no live server on port 5173.
+
+```powershell
+$env:PULSE_TRACE_DB = Join-Path $env:TEMP ("pulse-" + [guid]::NewGuid() + ".sqlite3")
+$env:PULSE_LANGSMITH_ENABLED = "false"
+$env:HF_HUB_OFFLINE = "1"
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+.\.venv\Scripts\python.exe -m backend.observability
+Set-Location frontend
+npm.cmd test
+npm.cmd run build
+```
+
+### Optional LangSmith export
+
+Export is off by default. The backend uses process environment variables for this option. Keep keys out of Vite, source files and shell history. Stop FastAPI before restarting it with this PowerShell configuration. Leave general LangChain and LangSmith automatic tracing disabled.
+
+```powershell
+$env:PULSE_MCP_REPOSITORY = "Yash-R09/Beacon-Workspace"
+$env:PULSE_TOOL_MODE = "mcp"
+$env:LANGSMITH_API_KEY = [System.Net.NetworkCredential]::new("", (Read-Host "LangSmith API key" -AsSecureString)).Password
+$env:PULSE_LANGSMITH_ENABLED = "true"
+try { .\.venv\Scripts\python.exe -m backend.api.main } finally {
+    Remove-Item Env:LANGSMITH_API_KEY
+    $env:PULSE_LANGSMITH_ENABLED = "false"
+}
+```
+
+Repeat the chat request and look for its trace ID in project PulseAI. One completed run carries operational metadata with empty inputs and outputs. Raw questions, tool arguments, evidence, repository names, sessions, preferences and answers are excluded. The local CLI's existing interactive trace can still show queries. Do not share that console output as a sanitized trace.

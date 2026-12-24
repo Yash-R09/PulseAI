@@ -32,6 +32,8 @@ class ApiTests(unittest.TestCase):
             "title": "B-21", "retrieved_at": "2026-12-23T00:00:00Z", "text": "internal body",
         }]
         path = Path(self.enterContext(TemporaryDirectory())) / "memory.db"
+        self.env["PULSE_TRACE_DB"] = str(path.with_name("metrics.db"))
+        self.env["PULSE_LANGSMITH_ENABLED"] = "false"
         self.path = path
         self.app = create_app(db_path=path)
         self.http = self.enterContext(TestClient(self.app, base_url="http://127.0.0.1"))
@@ -42,6 +44,10 @@ class ApiTests(unittest.TestCase):
             response = self.http.post("/chat", json=dict(self.body, question=question))
             self.assertEqual(response.status_code, 200, response.text)
             data = response.json()
+            self.assertEqual(len(data["trace_id"]), 36)
+            self.assertEqual(data["metrics"]["tool_failures"], 0)
+            self.assertEqual(data["metrics"]["citation_validation"], "valid")
+            self.assertGreaterEqual(data["latency_ms"], data["metrics"]["agent_ms"])
             self.assertIn("#5, which is open [S1]", data["answer"])
             self.assertEqual(data["citations"][0]["id"], "S1")
             self.assertTrue(data["citations"][0]["url"].endswith("/issues/5"))

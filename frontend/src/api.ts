@@ -21,6 +21,7 @@ type Step = {
   node: string
   calls?: Call[]
   ms?: number
+  planner_outcome?: string
   outcome?: string
   category?: string
   mode?: string
@@ -30,6 +31,17 @@ type Step = {
   transport?: string
 }
 export type Result = {
+  trace_id: string
+  metrics: {
+    agent_ms: number
+    llm_calls: number
+    input_tokens: number | null
+    output_tokens: number | null
+    tool_failures: number
+    citation_validation: string
+    repair: string
+    fallback: string
+  }
   answer: string
   resolved_question: string
   citations: Citation[]

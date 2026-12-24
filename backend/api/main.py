@@ -15,6 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from backend.ingestion.sync import GitHubStore
 from backend.mcp.contract import repository
 from backend.memory.rewrite import Clarification
+from backend.observability import request_window
 from backend.memory.service import CREDENTIAL, chat
 from backend.memory.store import DEFAULT_DB, MemoryStore
 from backend.rag.generator import ENV_FILE, GenerationError
@@ -26,7 +27,7 @@ def contains_secret(text):
     if CREDENTIAL.search(text):
         return True
     local = dotenv_values(ENV_FILE, interpolate=False)
-    for key in ("GITHUB_TOKEN", "GH_TOKEN", "GEMINI_API_KEY", "GOOGLE_API_KEY"):
+    for key in ("GITHUB_TOKEN", "GH_TOKEN", "GEMINI_API_KEY", "GOOGLE_API_KEY", "LANGSMITH_API_KEY"):
         for value in (os.getenv(key), local.get(key)):
             if value and value.strip() and value.strip() in text:
                 return True
@@ -87,15 +88,16 @@ def create_app(*, db_path=DEFAULT_DB):
 
     # Plain def routes run in FastAPI's worker pool. Open and close SQLite
     # on that same worker. Serialize turns for the shared local model and store.
-    @app.post("/chat", response_model_exclude_none=True)
+    @app.post("/chat", response_model_exclude_unset=True)
     def ask(body: ChatRequest) -> ChatResponse:
         start = perf_counter()
-        with gate, memory(body.session_id, window=6) as db:
+        with request_window(start), gate, memory(body.session_id, window=6) as db:
             if contains_secret(body.question):
                 raise HTTPException(422, "Remove credentials before asking a question.")
             resolved, result = chat(db, app.state.store, body.question, app.state.mode)
             evidence = {row["id"]: row for row in result["evidence"]}
             response = ChatResponse(
+                trace_id=result["trace_id"], metrics=result["metrics"],
                 answer=result["final_answer"], resolved_question=resolved,
                 citations=[Citation.model_validate(evidence[key]) for key in result["citations"]],
                 trace=result["trace"], retrieval_count=result["retrieval_count"],

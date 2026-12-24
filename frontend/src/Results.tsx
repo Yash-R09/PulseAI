@@ -98,6 +98,7 @@ export function Inspector({ entry }: { entry?: Exchange }) {
       </div>
     )
   const r = entry.result
+  const m = r.metrics
   return (
     <>
       <p className="inspected">{entry.question}</p>
@@ -109,6 +110,19 @@ export function Inspector({ entry }: { entry?: Exchange }) {
           <Layers /> Retrievals<strong>{r.retrieval_count}</strong>
         </div>
       </div>
+      {m && (
+        <>
+          <small>Trace ID <code>{r.trace_id}</code></small>
+          <div className="metrics">
+            <div>Gemini calls<strong>{m.llm_calls}</strong></div>
+            <div>Tool failures<strong>{m.tool_failures}</strong></div>
+            <div>Input tokens<strong>{m.input_tokens ?? 'Unknown'}</strong></div>
+            <div>Output tokens<strong>{m.output_tokens ?? 'Unknown'}</strong></div>
+          </div>
+          <p>Agent {duration(m.agent_ms)} · Citations {label(m.citation_validation)}<br />
+            Repair {label(m.repair)} · Fallback {label(m.fallback)}</p>
+        </>
+      )}
       <h4>Graph execution</h4>
       {r.trace.map((step, i) => {
         const errors = [step.error, step.category, step.citation_error, step.repair_failure].filter(
@@ -123,7 +137,7 @@ export function Inspector({ entry }: { entry?: Exchange }) {
               <small>{step.ms != null && duration(step.ms)}</small>
             </div>
             <small>
-              {[step.outcome, step.mode && 'Generation: ' + step.mode, step.transport]
+              {[step.planner_outcome && 'Planner: ' + step.planner_outcome, step.outcome, step.mode && 'Generation: ' + step.mode, step.transport]
                 .filter(Boolean)
                 .map((x) => label(x!))
                 .join(' · ')}

@@ -161,3 +161,11 @@ Requirement searches use up to 12 scoped chunks within one retrieval call. This 
 Only narrow inventory and identity questions bypass generation. Compound prompts ask for each topic. The final check supplements missing numbered requirements, live ownership, blocker states, QA conditions and milestone dates from the selected evidence. GitHub assignees take precedence over explicitly attributed ownership in issue descriptions. Unsupported aspects are flagged. All added facts use the final source mapping and pass citation validation. These checks are heuristic and do not verify the truth of generated prose.
 
 The chat message pane scrolls independently. The composer occupies its own non-shrinking row with space below the final citation, including at mobile widths.
+
+## Operational observability
+
+The agent boundary allocates a UUID and a context-local accumulator. Existing graph events populate a separate allowlisted projection with fixed categories and numeric measurements. No free-text arguments cross the persistence or export boundary. The provider wrapper counts actual generate_content attempts, including planner and repair calls, without additional requests. Missing usage remains unknown independently for each token direction. Citation validity describes the final references only. Initial errors, repair attempts and evidence fallbacks remain distinguishable.
+
+Each invocation writes one JSON record in a separate SQLite transaction. The API defers publishing until after releasing the chat lock. Request time includes waiting for that lock and memory work. Agent time includes graph execution and MCP cleanup. CLI request time equals agent time. Timings exclude telemetry I/O and HTTP serialization. Synchronous optional export may add client-visible latency. The summary uses nearest-rank p95 across stored requests. Local storage has no automatic retention policy.
+
+Automatic LangSmith graph tracing is disabled inside the invocation. Explicit export uses the installed LangSmith SDK with runtime enrichment and batching disabled, empty inputs and outputs, and the same sanitized record as local storage. Each sink fails independently. There is no export retry queue. The local traces database is separate from conversation memory and model storage.

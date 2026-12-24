@@ -2,6 +2,8 @@ import json
 import os
 from pathlib import Path
 
+from backend.observability import gemini_call
+
 import httpx
 from dotenv import dotenv_values
 from google import genai
@@ -72,7 +74,7 @@ def request_text(prompt, config):
     options = types.HttpOptions(timeout=30000, retry_options=types.HttpRetryOptions(attempts=1))
     try:
         with genai.Client(api_key=key, http_options=options) as client:
-            response = client.models.generate_content(
+            response = gemini_call(client.models.generate_content,
                 model=model,
                 contents=prompt,
                 config=config,

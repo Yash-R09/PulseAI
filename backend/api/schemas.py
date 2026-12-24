@@ -58,6 +58,7 @@ class Event(BaseModel):
     node: str
     ms: float | None = None
     calls: list[Call] | None = None
+    planner_outcome: str | None = None
     outcome: str | None = None
     category: str | None = None
     mode: str | None = None
@@ -67,7 +68,20 @@ class Event(BaseModel):
     transport: str | None = None
 
 
+class Metrics(BaseModel):
+    agent_ms: float
+    llm_calls: int
+    input_tokens: int | None
+    output_tokens: int | None
+    tool_failures: int
+    citation_validation: str
+    repair: str
+    fallback: str
+
+
 class ChatResponse(BaseModel):
+    trace_id: str
+    metrics: Metrics
     answer: str
     resolved_question: str
     citations: list[Citation]

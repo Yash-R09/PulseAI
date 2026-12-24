@@ -93,6 +93,8 @@ test('Vite to FastAPI workspace', { timeout: 120000 }, async (t) => {
   await shot('conversation')
   await button('Execution inspector').click()
   await page.getByText('get_issue_by_reference').waitFor()
+  await page.getByText('Gemini calls').waitFor()
+  assert.match(await page.locator('.inspector').innerText(), /Trace ID [0-9a-f-]{36}/)
   await shot('inspector')
   await button('Close inspector').click()
   await page.setViewportSize({ width: 1280, height: 800 })

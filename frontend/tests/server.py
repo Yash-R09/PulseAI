@@ -26,6 +26,7 @@ def run():
             "chunk_id": "live5", "url": "https://github.com/Yash-R09/Beacon-Workspace/issues/5",
             "title": "B-21 Resolve slow exports", "retrieved_at": "2026-12-23T00:00:00Z",
         }]
+        os.environ.update(PULSE_TRACE_DB=str(Path(folder) / "metrics.db"), PULSE_LANGSMITH_ENABLED="false")
         app = create_app(db_path=Path(folder) / "memory.db")
         sock.bind(("127.0.0.1", 0))
         server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))

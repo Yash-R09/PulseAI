@@ -9,6 +9,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from backend.agent.coverage import priority_calls, references, release_review, requested, supplement
+from backend.observability import observe, record
 from backend.agent.tools import TOOLS, ToolCall, dispatch
 from backend.agent.state import WorkflowState
 from backend.memory.rewrite import REFERENCE
@@ -60,7 +61,7 @@ def normalize(query):
 
 
 def event(node, start, **details):
-    return {"node": node, "ms": round((perf_counter() - start) * 1000, 2), **details}
+    return record({"node": node, "ms": round((perf_counter() - start) * 1000, 2), **details})
 
 
 def call_key(call):
@@ -312,10 +313,11 @@ def build_graph(store, mcp_client=None, *, detail=None):
                                + ". Include each matching requirement and its acceptance criteria when requested. "
                                "Use live evidence for current facts. Explicitly flag missing information.")
                 result = answer_from_sources(prompt, sources, detail=detail)
-            except GenerationError:
+            except GenerationError as exc:
                 if not compound and not any(h.get("reference") for h in hits):
+                    event("generate", start, category=exc.category, mode="failed")
                     raise
-                result = {"answer": INSUFFICIENT, "sources": sources, "mode": "lookup_only"}
+                result = {"category": exc.category, "answer": INSUFFICIENT, "sources": sources, "mode": "lookup_only"}
 
         # A status word elsewhere in a compound answer may refer to a different issue.
         for hit in result["sources"]:
@@ -335,7 +337,7 @@ def build_graph(store, mcp_client=None, *, detail=None):
         failed = any(not call["success"] for step in state["trace"] for call in step.get("calls", []))
         if failed and not kinds and sources and result["answer"] != INSUFFICIENT:
             result["answer"] = "A lookup failed. Evidence may be incomplete. " + result["answer"]
-        diagnostics = {k: result[k] for k in ("mode", "citation_error", "repair_failure") if k in result}
+        diagnostics = {k: result[k] for k in ("mode", "citation_error", "repair_failure", "category") if k in result}
         return {"final_answer": result["answer"], "citations": validate(result["answer"], sources),
                 "evidence": sources, "trace": state["trace"] + [event("generate", start, **diagnostics)]}
 
@@ -374,6 +376,7 @@ def build_graph(store, mcp_client=None, *, detail=None):
     return graph.compile()
 
 
+@observe
 def ask_agent(question, store, repository, *, mode="direct", detail=None):
     if mode not in ("direct", "mcp"):
         raise ValueError("Choose direct or mcp mode.")
@@ -398,5 +401,5 @@ def ask_agent(question, store, repository, *, mode="direct", detail=None):
             except MCPFailure:
                 shutdown_error = True
     if shutdown_error:
-        result["trace"].append({"node": "shutdown", "transport": "mcp", "error": "shutdown_failed"})
+        result["trace"].append(record({"node": "shutdown", "transport": "mcp", "error": "shutdown_failed"}))
     return result

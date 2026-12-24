@@ -10,3 +10,4 @@ __pycache__/
 /backend/data/memory/
 /frontend/node_modules/
 /frontend/dist/
+/backend/data/traces/

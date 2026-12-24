@@ -141,3 +141,15 @@ The user reported mixed results in the live Beacon workspace.
 
 - [ ] Check answers for repeated facts and redundant wording.
 - [ ] Evaluate whether the answer connects blockers, QA impact and deadlines into a complete readiness assessment. Score synthesis separately from retrieval coverage and citation validity.
+
+## Operational observability
+
+- [x] Added invocation IDs, isolated Gemini usage accounting, sanitized SQLite traces and summary CLI, optional metadata-only LangSmith export, and API and inspector metrics.
+- [x] Passed 112 backend tests, both frontend tests, production build and dependency checks. Exercised four overlapping agent calls, missing provider counts, citation repair and fallback, exporter failure, and the actual SDK serialization with mocked HTTP.
+- [x] Ran the summary CLI against isolated offline test data. These measurements include deliberately failing fixtures and do not describe live performance.
+
+### Live observations on 24 December 2026
+
+Four requests completed with zero failed requests and zero tool failures across 11 retrieval attempts. Average latency was 11770.28 ms and p95 was 21258.98 ms. Nine Gemini calls used 9940 input tokens and 1291 output tokens. Citation repair failed on the complex readiness question and the agent safely returned cited evidence.
+
+These four requests are individual observations. They do not establish representative performance or answer accuracy. External LangSmith delivery remains unverified.
