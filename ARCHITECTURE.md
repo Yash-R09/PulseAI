@@ -201,3 +201,19 @@ Compose uses the project bridge network for service DNS and retains outbound acc
 The Python 3.12 image uses CPU PyTorch, existing requirements and a non-root user. A single Uvicorn worker listens on the container interface. The existing Python MCP child still communicates over stdio. Compose waits for FastAPI health before starting Nginx and probes the proxied health route separately. Neither probe reads live providers.
 
 Build contexts allow only source, dependency files, static assets and frozen fixtures. Runtime provider configuration is limited to the backend. Named volumes hold Chroma, SQLite conversations, SQLite operational traces and the Hugging Face cache. Initialize and resync with one-shot backend containers while the API is stopped to preserve single-process access to embedded Chroma. Host development data stays separate. The application remains a local single-user demo without authentication.
+
+## Local Kubernetes deployment
+
+The `pulseai` namespace runs on one kind node. A loopback port-forward reaches the frontend Service on port 80. Nginx serves React and uses the mounted `pulseai-nginx` configuration to strip `/api`, preserve the accepted host and proxy to `backend:8000` via Service DNS. Both Services are ClusterIP. The backend runs FastAPI with local MCP subprocesses over stdio. No public authentication layer is present.
+
+### Initialization and storage
+
+Run the single-worker `pulseai-bootstrap` Job before the backend. It loads MiniLM, checks for 384 dimensions, syncs the configured repository, checks scan completeness and verifies the reopened index. It uses the optional GitHub token only. The backend also requires the Gemini key from `pulseai-secrets`. The frontend receives neither. LangSmith stays disabled in `pulseai-config`.
+
+The standard StorageClass binds claims on first consumer. Bootstrap mounts ChromaDB (2 GiB) and the model cache (2 GiB). The backend mounts both plus separate SQLite memory and trace claims (1 GiB each). Both Python workloads use UID, GID and filesystem group 10001. Pod replacement preserves these volumes within the cluster. Cluster deletion can destroy them.
+
+### Availability and updates
+
+- Keep one backend replica with `Recreate` and a 270-second termination grace period. Stop it and wait for Pod termination before any resync. ReadWriteOnce still allows multiple Pods on the same node, so it cannot guarantee exclusive access to embedded ChromaDB.
+- Backend startup, liveness and readiness use `/health`. Frontend startup and liveness check `/`. Readiness checks `/api/health` so the frontend can lose readiness during a backend outage without requiring an Nginx restart. All probes send `Host: localhost`. Health success does not test inference, credentials or retrieval quality.
+- Frontend rolling updates allow one surge Pod and zero unavailable Pods. Restart the frontend to pick up a changed Nginx subPath mount. Backend replacement briefly interrupts service. See the [kind runbook](k8s/local/README.md) for rollout and recovery.

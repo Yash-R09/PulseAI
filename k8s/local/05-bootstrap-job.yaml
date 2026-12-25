@@ -1,0 +1,115 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pulseai-bootstrap
+  namespace: pulseai
+spec:
+  completions: 1
+  parallelism: 1
+  backoffLimit: 1
+  activeDeadlineSeconds: 1200
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pulseai
+        app.kubernetes.io/component: bootstrap
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bootstrap
+          image: pulseai-backend:v1.0
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 3Gi
+          env:
+            - name: PULSE_MCP_REPOSITORY
+              valueFrom:
+                configMapKeyRef:
+                  name: pulseai-config
+                  key: PULSE_MCP_REPOSITORY
+            - name: HF_HOME
+              valueFrom:
+                configMapKeyRef:
+                  name: pulseai-config
+                  key: HF_HOME
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: pulseai-secrets
+                  key: GITHUB_TOKEN
+                  optional: true
+          volumeMounts:
+            - name: chroma
+              mountPath: /app/backend/data/chroma
+            - name: models
+              mountPath: /home/pulse/.cache/huggingface
+          command: ["python", "-u", "-c"]
+          args:
+            - |
+              from contextlib import closing
+              import os
+              from tempfile import TemporaryFile
+
+              stage = "storage permissions"
+              try:
+                  for path in ("/app/backend/data/chroma", os.environ["HF_HOME"]):
+                      with TemporaryFile(dir=path):
+                          pass
+
+                  stage = "repository configuration"
+                  from backend.connectors.github import ENDPOINTS, GitHubConnector
+                  owner, _, repo = os.environ["PULSE_MCP_REPOSITORY"].partition("/")
+                  connector = GitHubConnector(owner, repo, per_page=100, max_pages=3)
+
+                  stage = "MiniLM initialization"
+                  from backend.rag.embeddings import embed_texts
+                  if embed_texts(["Beacon"]).shape != (1, 384):
+                      raise SystemExit("MiniLM dimension check failed")
+                  print("MiniLM ready (384 dimensions)")
+
+                  stage = "GitHub synchronization"
+                  from backend.ingestion.sync import GitHubStore, sync_repository
+                  with closing(GitHubStore()) as store:
+                      report = sync_repository(store, connector)
+                  if set(report) != set(ENDPOINTS) or not all(r["complete"] for r in report.values()):
+                      raise SystemExit("Incomplete GitHub snapshot")
+                  expected = sum(r["inserted"] + r["updated"] + r["skipped"] for r in report.values())
+                  if not expected:
+                      raise SystemExit("No GitHub records found")
+                  print("Complete scans:", report)
+
+                  stage = "persisted index verification"
+                  with closing(GitHubStore()) as store:
+                      rows = store.collection.get(
+                          where={"repository": connector.repository}, include=["metadatas"])
+                      if len({m["source_id"] for m in rows["metadatas"]}) != expected:
+                          raise SystemExit("Indexed source count mismatch")
+                      if not store.search("Beacon", top_k=1, repository=connector.repository):
+                          raise SystemExit("Repository search returned no hits")
+                  print("Verified sources:", expected, "chunks:", len(rows["ids"]))
+              except Exception as exc:
+                  raise SystemExit(f"Bootstrap failed during {stage} ({type(exc).__name__})") from None
+      volumes:
+        - name: chroma
+          persistentVolumeClaim:
+            claimName: pulseai-chroma-pvc
+        - name: models
+          persistentVolumeClaim:
+            claimName: pulseai-models-pvc

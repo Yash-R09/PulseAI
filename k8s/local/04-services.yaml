@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: pulseai
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: pulseai
+    app.kubernetes.io/component: backend
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: pulseai
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: pulseai
+    app.kubernetes.io/component: frontend
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 80

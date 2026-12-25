@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: pulseai-config
+  namespace: pulseai
+data:
+  PULSE_MCP_REPOSITORY: "Yash-R09/Beacon-Workspace"
+  PULSE_TOOL_MODE: "mcp"
+  # Select an available model before starting the backend. See README.md.
+  GEMINI_MODEL: "gemini-3.5-flash-lite"
+  PULSE_LANGSMITH_ENABLED: "false"
+  LANGSMITH_ENDPOINT: "https://aws.api.smith.langchain.com"
+  LANGSMITH_AGENT_ID: "pulseai"
+  LANGSMITH_AGENT_ENVIRONMENT: "local"
+  LANGSMITH_WORKSPACE_ID: ""
+  HF_HOME: "/home/pulse/.cache/huggingface"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+  ANONYMIZED_TELEMETRY: "False"
+  PULSE_TRACE_DB: "/app/backend/data/traces/runs.sqlite3"

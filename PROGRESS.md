@@ -1,5 +1,33 @@
 # PulseAI progress
 
+## Local Kubernetes verification
+
+The following observations come from the completed live run on one local node. The offline checks below did not rerun bootstrap or contact the cluster.
+
+| Check | Observed result |
+| --- | --- |
+| Cluster | kind cluster `pulseai`, context `kind-pulseai`, Kubernetes server v1.37.0 and kubectl client v1.36.1. Both Deployments rolled out successfully. |
+| Images | Backend 2.03 GB and frontend 63.8 MB, both loaded and verified inside the kind node. |
+| Bootstrap | Job completed in 37 seconds. MiniLM returned 384 dimensions. Complete GitHub scans covered issues, pull requests and milestones. Six issue records and three milestone records were indexed. Nine sources and nine chunks were verified. |
+| Live tools | Five open issues and three milestones with ten displayed source references. Repository isolation was tested with an unrelated repository. B-21 and a conversational follow-up resolved successfully. |
+| Semantic query | `semantic_search` succeeded in 19.44 ms. Total response latency was 1.91 seconds with one retrieval, two Gemini calls, zero tool failures, valid citations and a generated response without fallback. A previous broader query returned insufficient evidence. |
+| Recovery | After intentional backend Pod deletion, Kubernetes created a replacement observed Ready at approximately 15 seconds of Pod age. This does not measure the exact outage. The frontend temporarily became unready and recovered. Conversation memory survived, semantic retrieval worked again and all four PVCs retained their original volume identifiers. |
+
+### Resource observations
+
+| Scope | Measurement |
+| --- | --- |
+| Backend working set sample | 485.1 MB |
+| Maximum sampled frontend memory | 14.34 MB |
+| Backend container lifetime peak accounted memory | 557420544 bytes (531.6 MiB) |
+| Entire local kind node | 2.281 GiB memory |
+
+These measurements have different scopes and collection windows. They provide no load test or production capacity estimate. A successful query with valid references does not establish answer accuracy or broad retrieval coverage. The single backend incurred brief downtime. Local storage may be lost on cluster deletion. There is no public authentication layer and no AWS deployment has been performed.
+
+### Local regression checks
+
+Passed 137 backend tests, both frontend tests, TypeScript checks and production builds for the default URL and `/api`. The guarded offline evaluation passed 44/44 mocked cases with no provider calls. This checks regression behavior only.
+
 ## v1.0 verification | 24 December 2026
 
 - [x] Local release checks passed for 137 backend tests, 2 frontend tests, TypeScript, native and proxied production builds, dependency consistency and Compose configuration.

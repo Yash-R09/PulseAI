@@ -43,11 +43,39 @@ The [traditional RAG baseline](docs/guide.md#compare-traditional-and-agentic-git
 
 ## Run the demo
 
-Use PowerShell from the repository root. Choose Docker or native setup. The two paths use separate stores and embedding caches.
+Use PowerShell from the repository root. Choose kind, Docker Compose or native setup. Each has its own data and model cache.
 
 ```powershell
 git clone https://github.com/Yash-R09/PulseAI.git
 cd PulseAI
+```
+
+### Local Kubernetes with kind
+
+Use Docker Desktop in Linux container mode, kind, kubectl and PowerShell 7. For a **fresh** cluster, build from the repository root and load both images directly into the node.
+
+```powershell
+kind create cluster --name pulseai --wait 5m
+docker build -f backend/Dockerfile -t pulseai-backend:v1.0 .
+docker build -f frontend/Dockerfile -t pulseai-frontend:v1.0 ./frontend
+kind load docker-image pulseai-backend:v1.0 pulseai-frontend:v1.0 --name pulseai
+```
+
+Follow the [local runbook](k8s/local/README.md#phase-23-infrastructure-commands-for-a-fresh-cluster) in order. Apply 00-04, use the masked Secret helper, then run 05 once to populate the model cache and GitHub index. Wait for completion before starting backend 06 and then frontend 07. Never run synchronization alongside the backend using embedded ChromaDB.
+
+For an existing healthy deployment, go directly to the loopback forward and open [PulseAI](http://127.0.0.1:8080).
+
+```powershell
+kubectl --context kind-pulseai -n pulseai port-forward --address 127.0.0.1 service/frontend 8080:80
+```
+
+Nginx serves React and proxies `/api` through the backend ClusterIP Service on port 8000. One FastAPI Pod mounts four claims for ChromaDB, memory, traces and MiniLM.
+
+**Observed on one kind node.** Both Deployments rolled out. Bootstrap took 37 seconds and verified nine sources and nine chunks. Live retrieval returned five open issues and three milestones with ten displayed references. After backend Pod replacement, conversation memory and semantic retrieval worked and all four volume identifiers stayed the same. See the [verification record](PROGRESS.md#local-kubernetes-verification) for query results and resource samples.
+
+### Environment for Docker Compose and native runs
+
+```powershell
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
@@ -143,6 +171,8 @@ To opt in, supply a Tracing Only key through `LANGSMITH_API_KEY`, set the worksp
 
 ## Known limitations and next steps
 
+- The single backend has brief downtime during replacement. Local kind volumes can be lost on cluster deletion. There is no public authentication layer. AWS deployment has not been performed.
+- A broad semantic question returned insufficient evidence. One successful narrower query cannot establish general coverage. The recorded resource samples do not measure capacity under load.
 - Snapshots age between manual syncs. Live scans have pagination limits, and partial scans cannot establish complete counts.
 - A response may repeat facts or omit how a blocker affects QA and rollout. The next evaluation step is manual synthesis review and independent verification on the five reserved cases.
 - Pattern-based guardrails can miss sensitive data or block benign phrasing. Expand adversarial and benign test coverage before broader use.

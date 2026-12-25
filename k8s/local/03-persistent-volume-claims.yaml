@@ -1,0 +1,55 @@
+# Planned mount: /app/backend/data/chroma
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pulseai-chroma-pvc
+  namespace: pulseai
+spec:
+  storageClassName: standard
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
+---
+# Planned mount: /app/backend/data/memory
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pulseai-memory-pvc
+  namespace: pulseai
+spec:
+  storageClassName: standard
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+# Planned mount: /app/backend/data/traces
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pulseai-traces-pvc
+  namespace: pulseai
+spec:
+  storageClassName: standard
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+# Planned mount: /home/pulse/.cache/huggingface
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pulseai-models-pvc
+  namespace: pulseai
+spec:
+  storageClassName: standard
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
