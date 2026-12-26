@@ -1,5 +1,31 @@
 # PulseAI progress
 
+## Phase 6 | Awaiting review
+
+Prepared a manual main-only dispatcher, reusable identity inspection and ECR publisher, and a separate operator-controlled PowerShell rollout and recovery helper. Existing CI stays independent. Offline checks cover identity filtering, CI and registry refusals, digest reconciliation and mocked rollout previews. Hosted inspection, exact reusable workflow claim verification, IAM configuration, publication and live rollout remain pending.
+
+## Amazon EKS deployment and recovery
+
+Operator-reported live observations from the Sydney deployment. These results describe the verification window only.
+
+| Check | Observation |
+| --- | --- |
+| Infrastructure | `ap-southeast-2`, Kubernetes 1.37, one managed `t3.medium` worker running Amazon Linux 2023. VPC CNI, CoreDNS, kube-proxy, EKS Pod Identity Agent and EBS CSI driver were ACTIVE. Metrics Server was operational. |
+| Workloads | Backend and frontend each reached 1/1 Ready. Bootstrap completed in 69 seconds with 384-dimensional MiniLM embeddings, 9 indexed sources and 9 chunks. |
+| Storage | Four encrypted gp3 PVCs requested 6 GiB in total. |
+| Application | Live MCP retrieval returned 5 open issues, 3 milestones and 10 source references. Conversation memory and semantic retrieval worked. |
+| Repository isolation | Functional smoke test passed. One execution took 3.15 seconds, including 34.71 ms for semantic search. It recorded 2 Gemini calls, zero tool failures, valid citations and no fallback. |
+| Recovery | The original backend Pod was deleted. Its replacement was observed Ready at 15 seconds of Pod age. Frontend readiness recovered. All four PVC identifiers and their EBS volume identifiers were unchanged. Memory and semantic retrieval survived without another bootstrap run. |
+
+| Metrics Server sample | Memory | CPU |
+| --- | ---: | ---: |
+| Node baseline | 648 MiB | 5% |
+| Node after deployment | 1648 MiB (50%) | 5% |
+| Backend | 441 MiB | Unreported |
+| Frontend | 3 MiB | Unreported |
+
+Pod age does not establish outage duration. Samples do not establish capacity under load. This single-worker test did not exercise node or zone loss, high availability or comprehensive security. Valid citations alone do not establish factual accuracy.
+
 ## Local Kubernetes verification
 
 The following observations come from the completed live run on one local node. The offline checks below did not rerun bootstrap or contact the cluster.
@@ -22,7 +48,7 @@ The following observations come from the completed live run on one local node. T
 | Backend container lifetime peak accounted memory | 557420544 bytes (531.6 MiB) |
 | Entire local kind node | 2.281 GiB memory |
 
-These measurements have different scopes and collection windows. They provide no load test or production capacity estimate. A successful query with valid references does not establish answer accuracy or broad retrieval coverage. The single backend incurred brief downtime. Local storage may be lost on cluster deletion. There is no public authentication layer and no AWS deployment has been performed.
+These measurements have different scopes and collection windows. They provide no load test or production capacity estimate. A successful query with valid references does not establish answer accuracy or broad retrieval coverage. The single backend incurred brief downtime. Local storage may be lost on cluster deletion. There is no public authentication layer and the kind measurements cover local execution only.
 
 ### Local regression checks
 

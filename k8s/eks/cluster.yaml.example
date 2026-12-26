@@ -1,0 +1,71 @@
+# Review only. Replace the placeholder in a private copy outside the repository.
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+
+metadata:
+  name: pulseai-eks
+  region: ap-southeast-2
+  version: "1.37"
+  tags:
+    Project: PulseAI
+    Environment: demo
+    ManagedBy: eksctl
+
+upgradePolicy:
+  supportType: STANDARD
+
+autoModeConfig:
+  enabled: false
+
+availabilityZones:
+  - ap-southeast-2a
+  - ap-southeast-2b
+
+vpc:
+  nat:
+    gateway: Disable
+  clusterEndpoints:
+    privateAccess: true
+    publicAccess: true
+  publicAccessCIDRs:
+    - "<APPROVED_OPERATOR_IPV4>/32"
+
+managedNodeGroups:
+  - name: pulseai-workers
+    amiFamily: AmazonLinux2023
+    instanceType: t3.medium
+    spot: false
+    minSize: 1
+    desiredCapacity: 1
+    maxSize: 1
+    availabilityZones:
+      - ap-southeast-2a
+    # Public subnet and public IPv4 for outbound HTTPS via the Internet Gateway.
+    privateNetworking: false
+    ssh:
+      allow: false
+    disableIMDSv1: true
+    disablePodIMDS: true
+    volumeType: gp3
+    volumeSize: 30
+    volumeEncrypted: true
+    tags:
+      Project: PulseAI
+      Environment: demo
+      Component: worker
+
+# Verify regional default builds and Pod Identity support before provisioning.
+addons:
+  - name: eks-pod-identity-agent
+  - name: vpc-cni
+    podIdentityAssociations:
+      - serviceAccountName: aws-node
+        permissionPolicyARNs:
+          - arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy
+  - name: coredns
+  - name: kube-proxy
+  - name: aws-ebs-csi-driver
+    podIdentityAssociations:
+      - serviceAccountName: ebs-csi-controller-sa
+        permissionPolicyARNs:
+          - arn:aws:iam::aws:policy/AmazonEBSCSIDriverPolicyV2

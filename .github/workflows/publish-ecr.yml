@@ -1,0 +1,37 @@
+name: PulseAI ECR release
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Operation
+        type: choice
+        required: true
+        default: inspect-identity
+        options: [inspect-identity, publish]
+      backend_receipt:
+        description: Previously verified backend digest for this commit only
+        type: string
+        required: false
+      frontend_receipt:
+        description: Previously verified frontend digest for this commit only
+        type: string
+        required: false
+
+permissions: {}
+jobs:
+  release:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'Yash-R09/PulseAI' && github.repository_id == '1506927182' &&
+      github.repository_owner_id == '156213609' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && github.actor == 'Yash-R09' && github.triggering_actor == 'Yash-R09' &&
+      github.workflow_ref == 'Yash-R09/PulseAI/.github/workflows/publish-ecr.yml@refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/ecr-publisher.yml
+    with:
+      mode: ${{ inputs.mode }}
+      backend_receipt: ${{ inputs.backend_receipt }}
+      frontend_receipt: ${{ inputs.frontend_receipt }}

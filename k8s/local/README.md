@@ -18,7 +18,7 @@ kubectl --context kind-pulseai -n pulseai get endpointslices
 
 All four volume names stayed unchanged in the observed run. If history appears missing, check the session and repository scope first. If the frontend stays unready, check backend readiness and Service endpoints before restarting Nginx. A broad semantic query returned insufficient evidence despite a later successful targeted search. Check indexed scope and try a specific issue reference before diagnosing storage failure.
 
-Local claims are vulnerable to cluster deletion. There is no public authentication layer. AWS deployment has not been performed. The [measurements](../../PROGRESS.md#local-kubernetes-verification) are limited samples without load testing.
+Local claims are vulnerable to cluster deletion. There is no public authentication layer. The [EKS deployment](../eks/README.md) is documented separately. The [measurements](../../PROGRESS.md#local-kubernetes-verification) are limited samples without load testing.
 
 ## Files and order
 
