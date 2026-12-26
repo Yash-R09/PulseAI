@@ -2,7 +2,7 @@
 
 Files 00 through 04 define the nine infrastructure resources. Phase 2.3 was verified live with an active namespace, two application ConfigMaps, two ClusterIP Services, four Pending claims and no application Pods. Phase 2.4 adds a separate credential helper and a one-time synchronization Job. Run them only when authorized. Never apply this entire directory at once. The existing images are `pulseai-backend:v1.0` and `pulseai-frontend:v1.0`.
 
-**Existing deployment.** Both Deployments rolled out successfully. Go directly to [local access](#4-open-the-workspace-privately). Do not rerun bootstrap or recreate the Secret. For a fresh cluster, start with [image loading](../../README.md#local-kubernetes-with-kind), then follow the numbered phases below.
+**Reusable demo.** After the temporary AWS deployment was decommissioned, both local application Pods were Ready and all four original PVCs remained Bound. The kind deployment uses its own images and storage. Go directly to [local access](#4-open-the-workspace-privately). Do not rerun bootstrap or recreate the Secret. For a fresh cluster, start with [image loading](../../README.md#local-kubernetes-with-kind), then follow the numbered phases below.
 
 ## Verified behavior and recovery checks
 
@@ -18,7 +18,7 @@ kubectl --context kind-pulseai -n pulseai get endpointslices
 
 All four volume names stayed unchanged in the observed run. If history appears missing, check the session and repository scope first. If the frontend stays unready, check backend readiness and Service endpoints before restarting Nginx. A broad semantic query returned insufficient evidence despite a later successful targeted search. Check indexed scope and try a specific issue reference before diagnosing storage failure.
 
-Local claims are vulnerable to cluster deletion. There is no public authentication layer. The [EKS deployment](../eks/README.md) is documented separately. The [measurements](../../PROGRESS.md#local-kubernetes-verification) are limited samples without load testing.
+Local claims are vulnerable to cluster deletion. There is no public authentication layer. The [decommissioned EKS demo](../eks/README.md) is documented separately. The [measurements](../../PROGRESS.md#local-kubernetes-verification) are limited samples without load testing.
 
 ## Files and order
 

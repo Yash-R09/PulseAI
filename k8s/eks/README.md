@@ -1,6 +1,6 @@
 # PulseAI on Amazon EKS | Infrastructure and workloads
 
-**Verified demo.** Use the [Phase 6 runbook](phase6/README.md) for image-only updates. The provisioning and bootstrap instructions below are for a fresh environment. Do not repeat them on the verified deployment. The USD 20 monthly budget does not stop charges. [cluster.yaml.example](cluster.yaml.example) deliberately contains an invalid public CIDR. Never submit it unchanged. The [kind deployment](../local/README.md) remains independent.
+**Verified and decommissioned.** The Sydney cluster was temporary. Use the [preserved kind environment](../local/README.md#4-open-the-workspace-privately) for demonstrations. Both local application Pods were Ready and all four original PVCs were Bound after AWS cleanup.
 
 ## Amazon EKS deployment and recovery
 
@@ -11,7 +11,7 @@ Operator-reported live observations from the Sydney deployment. These results de
 | Infrastructure | `ap-southeast-2`, Kubernetes 1.37, one managed `t3.medium` worker running Amazon Linux 2023. VPC CNI, CoreDNS, kube-proxy, EKS Pod Identity Agent and EBS CSI driver were ACTIVE. Metrics Server was operational. |
 | Workloads | Backend and frontend each reached 1/1 Ready. Bootstrap completed in 69 seconds with 384-dimensional MiniLM embeddings, 9 indexed sources and 9 chunks. |
 | Storage | Four encrypted gp3 PVCs requested 6 GiB in total. |
-| Application | Live MCP retrieval returned 5 open issues, 3 milestones and 10 source references. Conversation memory and semantic retrieval worked. |
+| Application | Agentic RAG and citation smoke tests passed. Live MCP retrieval returned 5 open issues, 3 milestones and 10 source references. Conversation memory and semantic retrieval worked. |
 | Repository isolation | Functional smoke test passed. One execution took 3.15 seconds, including 34.71 ms for semantic search. It recorded 2 Gemini calls, zero tool failures, valid citations and no fallback. |
 | Recovery | The original backend Pod was deleted. Its replacement was observed Ready at 15 seconds of Pod age. Frontend readiness recovered. All four PVC identifiers and their EBS volume identifiers were unchanged. Memory and semantic retrieval survived without another bootstrap run. |
 
@@ -23,6 +23,21 @@ Operator-reported live observations from the Sydney deployment. These results de
 | Frontend | 3 MiB | Unreported |
 
 Pod age does not establish outage duration. Samples do not establish capacity under load. This single-worker test did not exercise node or zone loss, high availability or comprehensive security. Valid citations alone do not establish factual accuracy.
+
+## Release and teardown record
+
+After the [private ECR publication](phase6/README.md#verified-delivery), the server-side preview and operator-approved backend and frontend rollouts passed. The guarded rollback restored the original `v1.0` digests. All four EBS volume identities remained unchanged until intentional teardown.
+
+The operator deleted the workloads, four application EBS volumes, EKS control plane, EC2 worker, root disk and dedicated VPC. No active PulseAI CloudFormation stacks remained. No cluster-specific CloudWatch log groups were found. Both ECR repositories and their images were deleted. The GitHub publishing variables, publisher role and inline policy were removed. The operator verified deletion of the GitHub OIDC provider in AWS. Exact downtime and final AWS charges were not measured.
+
+## Before recreating the demo
+
+The remaining instructions apply to a **future approved deployment**. Do not use the historical image pins or the previous recovery record as deployment inputs.
+
+1. Recheck regional support, quotas, budget and permissions. Review [cluster.yaml.example](cluster.yaml.example) in a private copy with an approved operator CIDR. Recreate the VPC, cluster, managed worker, add-ons and storage permissions after validation. Keep the public API restricted.
+2. Recreate private `pulseai-backend` and `pulseai-frontend` repositories with immutable tags. Check the existing OIDC provider state, re-establish federation and the restricted role, then restore both [GitHub publishing variables](phase6/README.md#2-separate-administrator-approval).
+3. Republish the approved commit and verify **both new registry digests**. Refresh the image pins in a reviewed deployment copy before rendering. Use the same backend digest in the [Job](05-bootstrap-job.yaml.template) and [backend](06-backend-deployment.yaml.template) and the frontend digest in the [frontend](07-frontend-deployment.yaml.template). The [renderer](render.ps1) substitutes only the registry owner. It cannot discover or update digests.
+4. Follow the [fresh deployment sequence](#fresh-deployment-after-separate-provisioning-approval) for new claims, runtime credentials and initial bootstrap. The Phase 6 rollout helper requires an existing healthy deployment and pullable previous images.
 
 ## Architecture and exposure
 
@@ -121,7 +136,7 @@ Review the rendered region, version, support policy, endpoint allowlist, subnet 
 
 ## Budget and stop conditions
 
-The USD 110 credit balance is operator-reported. Check eligibility, expiry and taxes before approval. Target USD 15-20 for 48-72 hours including setup and teardown. Use [EKS pricing](https://aws.amazon.com/eks/pricing/), [public IPv4 pricing](https://aws.amazon.com/vpc/pricing/) and a fresh [Sydney estimate](https://calculator.aws/) before creating anything.
+These historical estimates reflect a USD 15-20 planning target over 48-72 hours. The configured USD 20 monthly budget was an alert threshold. Recheck credits, rates, taxes and the cleanup deadline before a new deployment. Use [EKS pricing](https://aws.amazon.com/eks/pricing/), [public IPv4 pricing](https://aws.amazon.com/vpc/pricing/) and a fresh [Sydney estimate](https://calculator.aws/) before creating anything.
 
 | Component in USD | 48 h | 72 h |
 | --- | ---: | ---: |
@@ -135,14 +150,14 @@ Worker and disk allowances are planning inputs, not Sydney quotes. The 36 GiB in
 
 ## Workload preparation
 
-The operator verified these Sydney ECR images under tag `v1.0`. The Job and Deployments pull by digest. Reported registry sizes do not predict unpacked disk usage.
+**Historical baseline only.** The following `v1.0` images were verified in Sydney and later deleted with their repositories. The digests may no longer be available. The Job and Deployments pull by digest. Reported registry sizes do not predict unpacked disk usage.
 
 | Repository | Digest | Bytes |
 | --- | --- | ---: |
 | pulseai-backend | `sha256:6453c1db6374ed85b7f0f7f7713cc5611d2b6cb6ee082c4342ba720696723738` | 575826594 |
 | pulseai-frontend | `sha256:9ebb6dcc0d47e2ed712b152dee2d5e2bd876fea9de6fae72ed4488bd75d93416` | 26091340 |
 
-Run from the repository root in PowerShell 7.3 or newer. This offline step only substitutes the approved 12-digit **registry owner** for `<AWS_ACCOUNT_ID>` in the three image references. Keep the output in the generated temporary directory outside Git. Do not supply credentials. Never apply either directory recursively. Files 00, 01, 02 and 04 from `k8s/local` are shared definitions. Use the EKS versions of storage, credentials and workloads exclusively.
+Only after refreshing the digest pins, run from the reviewed repository copy in PowerShell 7.3 or newer. This offline step only substitutes the approved 12-digit **registry owner** for `<AWS_ACCOUNT_ID>` in the three image references. Keep the output in the generated temporary directory outside Git. Do not supply credentials. Never apply either directory recursively. Files 00, 01, 02 and 04 from `k8s/local` are shared definitions. Use the EKS versions of storage, credentials and workloads exclusively.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -200,7 +215,7 @@ Invoke-PulseEks -n pulseai apply -f "$eks/03-persistent-volume-claims.yaml"
 Invoke-PulseEks -n pulseai get services,pvc
 ```
 
-Confirm both Services are ClusterIP. The shared configuration uses Beacon, MCP and disabled LangSmith. Verify Gemini model availability. Four independent encrypted gp3 ReadWriteOnce volumes total 6 GiB. Claims may remain Pending until scheduling. Bootstrap binds ChromaDB and models (2 GiB each). Backend first mounts memory and traces (1 GiB each). These are fresh volumes. They contain no kind history. Replacement workers need the same AZ as bound volumes.
+Confirm both Services are ClusterIP. The shared configuration uses Beacon, MCP and disabled LangSmith. Verify repository access before bootstrap. If Beacon is unavailable, use an authorized repository in a separate deployment copy of the ConfigMap so the Job and backend share the same scope. Verify Gemini model availability. Four independent encrypted gp3 ReadWriteOnce volumes total 6 GiB. Claims may remain Pending until scheduling. Bootstrap binds ChromaDB and models (2 GiB each). Backend first mounts memory and traces (1 GiB each). These are fresh volumes. They contain no kind history. Replacement workers need the same AZ as bound volumes.
 
 ### 4. Create the runtime Secret once
 
@@ -280,7 +295,7 @@ Invoke-PulseEks -n pulseai logs deployment/frontend --tail=60
 3. After storage cleanup, remove the dedicated namespace and unused StorageClass. Verify no other consumers first. Remove the temporary rendered files from the private directory.
 4. Only then use the approved eksctl teardown for the node group, add-ons, associations, control plane and dedicated networking. Wait for CloudFormation deletion. Check remaining volumes, snapshots, addresses, ENIs, logs, IAM roles and billing. Retain published ECR images unless separately approved for deletion. Leave kind and shared resources untouched.
 
-Read-only inventory for the first two steps, using the previously verified session:
+Read-only inventory for the first two steps of a future teardown, using that deployment's verified session:
 
 ```powershell
 & "$eks/verify-context.ps1" -Context $ctx

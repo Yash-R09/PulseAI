@@ -1,10 +1,23 @@
 # Phase 6 | Manual ECR publication and local EKS release
 
-**Prepared for review. No live release has run.** Existing [CI](../../../.github/workflows/ci.yml) remains independent. The [dispatcher](../../../.github/workflows/publish-ecr.yml) calls the [reusable publisher](../../../.github/workflows/ecr-publisher.yml) at the same commit. Neither publishes automatically or connects to Kubernetes. Do not run the live steps until explicitly approved.
+**Verified continuous delivery.** The temporary AWS deployment has been decommissioned. Protected main requires [CI](../../../.github/workflows/ci.yml). The manual [dispatcher](../../../.github/workflows/publish-ecr.yml) calls the [reusable publisher](../../../.github/workflows/ecr-publisher.yml) at the same commit. GitHub Actions publishes images only. A local operator previews and approves Kubernetes updates separately. Deployment is never automatic.
+
+## Verified delivery
+
+| Stage | Operator-observed result |
+| --- | --- |
+| CI and identity | [PR #1](https://github.com/Yash-R09/PulseAI/pull/1) passed mandatory CI in 1m 57s. OIDC identity inspection succeeded in 10 seconds. The exact immutable repository subject and reusable workflow identity were verified. |
+| Publication | [Run 51974693372](https://github.com/Yash-R09/PulseAI/actions/runs/51974693372) succeeded in 3m 4s for commit `b218cb2444c95be82a1b7abe9cb607024290d74a`. A restricted IAM role and temporary STS credentials published both immutable commit-tagged images to private ECR. GitHub stored no permanent AWS access keys. |
+| Release | Server-side preview passed. The operator approved the backend and frontend rollouts in sequence. Post-release MCP retrieval took 8.10 seconds with two retrievals, one Gemini call, zero tool failures, valid citations and no fallback. |
+| Recovery | Guarded rollback restored both original `v1.0` digests. All four EBS volume identities stayed unchanged through release and rollback. Post-rollback conversational reference resolution succeeded in 7.75 seconds. |
+
+These timings are individual observations. The [deployment record](../../../PROGRESS.md#amazon-eks-deployment-and-recovery) covers the separate Pod replacement test.
+
+**Before reuse.** The GitHub publishing variables, dedicated IAM role and inline policy were removed. Both private repositories and all their images were deleted. The operator verified deletion of the GitHub OIDC provider in AWS. Follow the [AWS rebuild checklist](../README.md#before-recreating-the-demo). Recreate the repositories, re-establish federation, restore the variables, republish and verify new digests. Historical receipts cannot establish that an image is still pullable. Use the rollout and rollback procedures only after establishing a fresh baseline.
 
 ## 1. Review and inspect identity first
 
-1. Review the feature branch, action pins, build contexts and [release script](../../../.github/release/publish.py). After approval, land via the protected main review process. Manual dispatch requires the workflow on the default branch. Keep main protected and restrict changes to workflows and publisher code. No PR, fork or push trigger can publish. Both workflows check the repository and owner IDs, protected main ref, caller path, dispatch event and original and rerun actors. Only Yash-R09 is allowed.
+1. Review the action pins, build contexts and [release script](../../../.github/release/publish.py) on protected main. Route changes through mandatory CI and pull request review. Manual dispatch requires the workflow on the default branch. Keep main protected and restrict changes to workflows and publisher code. No PR, fork or push trigger can publish. Both workflows check the repository and owner IDs, protected main ref, caller path, dispatch event and original and rerun actors. Only Yash-R09 is allowed.
 2. In Actions select **PulseAI ECR release**, Run workflow, branch **main**, mode **inspect-identity** (default). Leave receipts blank. Both modes use the same publisher job, GitHub-hosted runner type, audience and no GitHub environment. The build is skipped. Inspection requests a GitHub token in memory and prints only six selected fields. No AWS provider or role is needed. It does not invoke AWS, upload artifacts or persist the token. GitHub still provides ordinary workflow and checkout logs. Never enable debug logging or dump contexts.
 3. Check the following against the issued claims. Stop on any mismatch. Local decoding is diagnostic only. AWS STS independently validates the token during publication.
 
@@ -21,7 +34,7 @@ The operator confirmed immutable default subjects. Never add a legacy alternativ
 
 ## 2. Separate administrator approval
 
-- The GitHub provider was absent at preflight. An authorized administrator must separately approve and configure the provider for `https://token.actions.githubusercontent.com` with audience `sts.amazonaws.com`. Use a private copy of the [trust](publisher-trust.json.example) and [permissions](publisher-permissions.json.example) templates. Replace `<AWS_ACCOUNT_ID>` in both and `<OBSERVED_JOB_WORKFLOW_REF>` in trust with the exact inspected string. Do not commit rendered copies.
+- An authorized administrator must check for an existing provider and other consumers before reuse. Verify or create the approved provider for `https://token.actions.githubusercontent.com` with audience `sts.amazonaws.com`. Use a private copy of the [trust](publisher-trust.json.example) and [permissions](publisher-permissions.json.example) templates. Replace `<AWS_ACCOUNT_ID>` in both and `<OBSERVED_JOB_WORKFLOW_REF>` in trust with the exact inspected string. Do not commit rendered copies.
 - Review effective SCPs, IAM and repository policies. The dedicated `pulseai-ecr-publisher` role has only the two Sydney repositories and regional registry login. Only `ecr:GetAuthorizationToken` requires resource `*`. There is no EKS, repository creation, deletion or settings permission. Tag naming is enforced by code. Maintain strict IMMUTABLE mode on both repositories.
 - After approval set repository Actions variables `PULSE_JOB_WORKFLOW_REF` to the same observed value and `PULSE_ECR_ROLE_ARN` to `arn:aws:iam::<AWS_ACCOUNT_ID>:role/pulseai-ecr-publisher`. These are identifiers. Do not add AWS keys. Only the publisher job receives token minting capability. Its credentials action requests a 30-minute role session. No self-hosted runner or endpoint allowlist change is needed.
 - **Private image distribution.** The public repository publishes no image archives, layers, build caches or Docker build records to GitHub. Both images stay in the ephemeral runner's Docker engine until pushed to private ECR. Keep the registry policies private. Only the six inspection claims, verified digest receipts and non-sensitive release metadata belong in public output. Never attach build logs or Docker state to a run.
@@ -77,7 +90,7 @@ $record = Read-Host 'Private recovery JSON path'
 & $helper -Context $ctx -Restore $record
 ```
 
-Repeat functional checks. Restoring images cannot undo data changes. Close the local forward, protect recovery records and allow GitHub to discard the ephemeral runner. Preserve images in use. IAM removal and ECR retention require independent administrator approval. For full teardown, follow the [EBS-first cleanup order](../README.md#cleanup-after-the-demo).
+Repeat functional checks. Restoring images cannot undo data changes. Close the local forward, protect recovery records and allow GitHub to discard the ephemeral runner. Preserve images in use. After final teardown approval, remove the two GitHub publishing variables, the dedicated inline policy and role, and disposable ECR images and repositories. Verify provider ownership and other consumers before considering separate provider removal. For full teardown, follow the [EBS-first cleanup order](../README.md#cleanup-after-the-demo).
 
 ## Offline checks
 

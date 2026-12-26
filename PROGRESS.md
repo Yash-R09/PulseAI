@@ -1,8 +1,26 @@
 # PulseAI progress
 
-## Phase 6 | Awaiting review
+## Phase 6 delivery and rollback
 
-Prepared a manual main-only dispatcher, reusable identity inspection and ECR publisher, and a separate operator-controlled PowerShell rollout and recovery helper. Existing CI stays independent. Offline checks cover identity filtering, CI and registry refusals, digest reconciliation and mocked rollout previews. Hosted inspection, exact reusable workflow claim verification, IAM configuration, publication and live rollout remain pending.
+The operator completed the following checks on the temporary Sydney deployment. Each duration is a single observation.
+
+| Stage | Verified result |
+| --- | --- |
+| Protected main | CI was mandatory. [Pull request #1](https://github.com/Yash-R09/PulseAI/pull/1) passed CI in 1m 57s. |
+| Federation | GitHub OIDC inspection succeeded in 10 seconds. The exact immutable repository subject and reusable workflow identity were verified. A restricted IAM role issued temporary STS credentials. No permanent AWS access keys were stored in GitHub. |
+| Publish | [Actions run 51974693372](https://github.com/Yash-R09/PulseAI/actions/runs/51974693372) succeeded in 3m 4s for [commit b218cb2](https://github.com/Yash-R09/PulseAI/commit/b218cb2444c95be82a1b7abe9cb607024290d74a). Both private ECR repositories received immutable `sha-b218cb2444c95be82a1b7abe9cb607024290d74a` images. |
+| Deploy | The server-side preview passed. The operator approved and completed the backend rollout followed by the frontend rollout. This was continuous delivery with manual deployment approval. |
+| Post-release | MCP retrieval took 8.10 seconds with two retrievals, one Gemini call, zero tool failures, valid citations and no fallback. |
+| Rollback | The guarded helper restored both original `v1.0` image digests. All four EBS volume identities stayed unchanged during release and rollback. Conversational reference resolution succeeded in 7.75 seconds after rollback. |
+
+## AWS decommissioning
+
+- Deleted the application workloads and all four application EBS volumes, the EKS control plane, the EC2 worker and its root volume, and the dedicated VPC.
+- No active PulseAI CloudFormation stacks remained. No cluster-specific CloudWatch log groups were found. Both ECR repositories and their images were deleted.
+- Removed GitHub publishing variables and the dedicated publisher IAM role and inline policy. **The operator verified deletion of the GitHub OIDC provider in AWS.**
+- Preserved local kind with both application Pods Ready and the original four PVCs Bound. This is the reusable demonstration environment.
+
+Exact downtime and final AWS charges were not measured. Follow the [rebuild checklist](k8s/eks/README.md#before-recreating-the-demo) before any future cloud release.
 
 ## Amazon EKS deployment and recovery
 
@@ -13,7 +31,7 @@ Operator-reported live observations from the Sydney deployment. These results de
 | Infrastructure | `ap-southeast-2`, Kubernetes 1.37, one managed `t3.medium` worker running Amazon Linux 2023. VPC CNI, CoreDNS, kube-proxy, EKS Pod Identity Agent and EBS CSI driver were ACTIVE. Metrics Server was operational. |
 | Workloads | Backend and frontend each reached 1/1 Ready. Bootstrap completed in 69 seconds with 384-dimensional MiniLM embeddings, 9 indexed sources and 9 chunks. |
 | Storage | Four encrypted gp3 PVCs requested 6 GiB in total. |
-| Application | Live MCP retrieval returned 5 open issues, 3 milestones and 10 source references. Conversation memory and semantic retrieval worked. |
+| Application | Agentic RAG and citation smoke tests passed. Live MCP retrieval returned 5 open issues, 3 milestones and 10 source references. Conversation memory and semantic retrieval worked. |
 | Repository isolation | Functional smoke test passed. One execution took 3.15 seconds, including 34.71 ms for semantic search. It recorded 2 Gemini calls, zero tool failures, valid citations and no fallback. |
 | Recovery | The original backend Pod was deleted. Its replacement was observed Ready at 15 seconds of Pod age. Frontend readiness recovered. All four PVC identifiers and their EBS volume identifiers were unchanged. Memory and semantic retrieval survived without another bootstrap run. |
 

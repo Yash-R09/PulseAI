@@ -1,6 +1,6 @@
 # PulseAI v1.0 architecture decisions
 
-See the [system diagram](README.md#how-it-works) and [setup guide](docs/guide.md). The workspace is a single-user application with local and private EKS deployment options. The following decisions describe its components and the independent retrieval baselines.
+See the [system diagram](README.md#how-it-works) and [setup guide](docs/guide.md). PulseAI is a single-user application. Local kind remains the reusable environment after the private EKS demonstration was decommissioned. The following decisions describe its components and the independent retrieval baselines.
 
 ## Runtime boundaries
 
@@ -224,4 +224,12 @@ The Sydney EKS 1.37 deployment used one managed Amazon Linux 2023 t3.medium work
 
 The 69-second Job populated the MiniLM and ChromaDB volumes. The backend mounts those and two additional claims for SQLite memory and traces. The four encrypted gp3 claims request 6 GiB. First-consumer binding keeps each EBS volume in its consumer's zone. Keep a single Recreate backend and exclude concurrent synchronization. A replacement Pod reused the same claims and disks without bootstrap. Both memory and semantic retrieval survived. This verifies Pod replacement only. Worker loss can delay reattachment and a zone outage requires a separate recovery plan.
 
-The [Phase 6 release design](k8s/eks/phase6/README.md) separates manual image publication from operator-approved rollout. The publisher policy grants no EKS access. Activation awaits an observed workflow identity and IAM approval. The [live record](PROGRESS.md#amazon-eks-deployment-and-recovery) includes recovery, functional and resource observations.
+### Release and rollback boundaries
+
+The [AWS architecture diagram](README.md#verified-amazon-eks-demo) shows the temporary deployment. Protected main required CI. A manually dispatched workflow checked the exact commit and verified the immutable repository and reusable workflow identities. GitHub OIDC and a restricted IAM role supplied temporary STS credentials for private ECR publication. No permanent AWS access keys were stored in GitHub. The publisher had no EKS deployment permission.
+
+This was continuous delivery with operator approval. The [local helper](k8s/eks/phase6/release.ps1) verified the EKS context and image digests, recorded prior references privately and previewed the changes server-side. The operator approved the backend and frontend updates separately. The guarded rollback restored both original `v1.0` digests. Neither operation replaced the four EBS volumes. Image rollback cannot reverse database writes.
+
+### Environment lifetime
+
+The operator removed the AWS workloads, cluster, worker, storage, network, ECR repositories and dedicated publishing role. The operator verified deletion of the GitHub OIDC provider in AWS. Local kind uses independent images and volumes. A future deployment needs [fresh infrastructure and verified image pins](k8s/eks/README.md#before-recreating-the-demo). The [verification record](PROGRESS.md#phase-6-delivery-and-rollback) documents individual observations. Single-node recovery does not establish high availability, and the resource samples do not measure capacity under load.
