@@ -1,10 +1,10 @@
 # PulseAI v1.0 architecture decisions
 
-See the [system diagram](README.md#how-it-works) and [setup guide](docs/guide.md). The workspace is a local single-user application. The following decisions describe its components and the independent retrieval baselines.
+See the [system diagram](README.md#how-it-works) and [setup guide](docs/guide.md). The workspace is a single-user application with local and private EKS deployment options. The following decisions describe its components and the independent retrieval baselines.
 
 ## Runtime boundaries
 
-The browser calls FastAPI through the Docker proxy or a native loopback origin. FastAPI binds repository scope, resolves conversation context and invokes the LangGraph agent. GitHub synchronization runs separately while the API is stopped. Semantic retrieval reads the saved index. Direct and MCP tools fetch current issue and milestone data on demand.
+The browser calls FastAPI through Nginx in Docker or Kubernetes, or a native loopback origin. FastAPI binds repository scope, resolves conversation context and invokes the LangGraph agent. GitHub synchronization runs separately while the API is stopped. Semantic retrieval reads the saved index. Direct and MCP tools fetch current issue and milestone data on demand.
 
 SQLite stores conversation context and operational metrics separately. The local user controls preferences. Session labels organize history within a repository and do not authenticate users. External tracing defaults to off.
 
@@ -217,3 +217,11 @@ The standard StorageClass binds claims on first consumer. Bootstrap mounts Chrom
 - Keep one backend replica with `Recreate` and a 270-second termination grace period. Stop it and wait for Pod termination before any resync. ReadWriteOnce still allows multiple Pods on the same node, so it cannot guarantee exclusive access to embedded ChromaDB.
 - Backend startup, liveness and readiness use `/health`. Frontend startup and liveness check `/`. Readiness checks `/api/health` so the frontend can lose readiness during a backend outage without requiring an Nginx restart. All probes send `Host: localhost`. Health success does not test inference, credentials or retrieval quality.
 - Frontend rolling updates allow one surge Pod and zero unavailable Pods. Restart the frontend to pick up a changed Nginx subPath mount. Backend replacement briefly interrupts service. See the [kind runbook](k8s/local/README.md) for rollout and recovery.
+
+## Verified EKS deployment boundary
+
+The Sydney EKS 1.37 deployment used one managed Amazon Linux 2023 t3.medium worker. Five managed add-ons were ACTIVE and Metrics Server supplied resource samples. The EKS templates pin ECR digests. They reuse the kind namespace, ConfigMaps, Nginx proxy, ClusterIP Services, probes and resource settings. The operator accesses the frontend through loopback port-forwarding. The cluster design retains private API access and limits the public API to the approved operator CIDR.
+
+The 69-second Job populated the MiniLM and ChromaDB volumes. The backend mounts those and two additional claims for SQLite memory and traces. The four encrypted gp3 claims request 6 GiB. First-consumer binding keeps each EBS volume in its consumer's zone. Keep a single Recreate backend and exclude concurrent synchronization. A replacement Pod reused the same claims and disks without bootstrap. Both memory and semantic retrieval survived. This verifies Pod replacement only. Worker loss can delay reattachment and a zone outage requires a separate recovery plan.
+
+The [Phase 6 release design](k8s/eks/phase6/README.md) separates manual image publication from operator-approved rollout. The publisher policy grants no EKS access. Activation awaits an observed workflow identity and IAM approval. The [live record](PROGRESS.md#amazon-eks-deployment-and-recovery) includes recovery, functional and resource observations.

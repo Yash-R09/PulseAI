@@ -6,7 +6,7 @@
 
 A release decision can depend on a requirement in one issue, a blocker in another and a QA deadline in a milestone. A saved search can find the right blocker while showing yesterday's status. PulseAI combines semantic retrieval over a synchronized repository with read-only GitHub calls for current facts.
 
-The included demo follows **Project Beacon**, a fictional CSV export release. Start with a question about B-21, ask whether it is still open, then inspect the resolved question, source timestamps and tool calls. PulseAI runs locally for one user.
+The included demo follows **Project Beacon**, a fictional CSV export release. Start with a question about B-21, ask whether it is still open, then inspect the resolved question, source timestamps and tool calls. PulseAI supports local use and a privately accessed, single-user Amazon EKS demo.
 
 [Setup and CLI guide](docs/guide.md) · [Architecture decisions](ARCHITECTURE.md) · [Verification history](PROGRESS.md) · [Beacon demo repository](https://github.com/Yash-R09/Beacon-Workspace)
 
@@ -40,6 +40,14 @@ flowchart TD
 | Docker Compose, Nginx and GitHub Actions | Runs the local stack behind a loopback proxy and checks changes with automated tests and offline evaluations. |
 
 The [traditional RAG baseline](docs/guide.md#compare-traditional-and-agentic-github-rag) and static Markdown demos remain available separately. The workspace uses the configured GitHub repository.
+
+## Verified Amazon EKS demo
+
+PulseAI ran on Kubernetes 1.37 in Sydney (`ap-southeast-2`) with one managed Amazon Linux 2023 `t3.medium` worker. Both Deployments reached 1/1 Ready. The 69-second bootstrap verified nine indexed sources and nine chunks with 384-dimensional MiniLM embeddings. Four encrypted gp3 claims requested 6 GiB in total.
+
+Live MCP retrieval returned five open issues, three milestones and ten source references. The repository isolation smoke test passed. After deliberate backend Pod deletion, the replacement was observed Ready at 15 seconds of Pod age. Frontend readiness recovered, memory and semantic search survived, and all four PVC and EBS volume identifiers stayed unchanged. Bootstrap did not need to run again.
+
+This was a single-node recovery demonstration. Pod age does not measure downtime. See the [EKS runbook](k8s/eks/README.md), [observations and limitations](PROGRESS.md#amazon-eks-deployment-and-recovery) and [Phase 6 release runbook](k8s/eks/phase6/README.md).
 
 ## Run the demo
 
@@ -171,7 +179,7 @@ To opt in, supply a Tracing Only key through `LANGSMITH_API_KEY`, set the worksp
 
 ## Known limitations and next steps
 
-- The single backend has brief downtime during replacement. Local kind volumes can be lost on cluster deletion. There is no public authentication layer. AWS deployment has not been performed.
+- The single backend has brief downtime during replacement. Local kind volumes can be lost on cluster deletion. There is no public authentication layer. The EKS demo also depends on one worker and one Availability Zone for storage.
 - A broad semantic question returned insufficient evidence. One successful narrower query cannot establish general coverage. The recorded resource samples do not measure capacity under load.
 - Snapshots age between manual syncs. Live scans have pagination limits, and partial scans cannot establish complete counts.
 - A response may repeat facts or omit how a blocker affects QA and rollout. The next evaluation step is manual synthesis review and independent verification on the five reserved cases.
