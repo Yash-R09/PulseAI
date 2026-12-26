@@ -6,9 +6,9 @@
 
 A release decision can depend on a requirement in one issue, a blocker in another and a QA deadline in a milestone. A saved search can find the right blocker while showing yesterday's status. PulseAI combines semantic retrieval over a synchronized repository with read-only GitHub calls for current facts.
 
-The included demo follows **Project Beacon**, a fictional CSV export release. Start with a question about B-21, ask whether it is still open, then inspect the resolved question, source timestamps and tool calls. PulseAI supports local use and a privately accessed, single-user Amazon EKS demo.
+The included demo follows **Project Beacon**, a fictional CSV export release. Start with a question about B-21, ask whether it is still open, then inspect the resolved question, source timestamps and tool calls. Use [local kind](k8s/local/README.md#4-open-the-workspace-privately) for the reusable demo. The temporary Amazon EKS environment has been decommissioned.
 
-[Setup and CLI guide](docs/guide.md) · [Architecture decisions](ARCHITECTURE.md) · [Verification history](PROGRESS.md) · [Beacon demo repository](https://github.com/Yash-R09/Beacon-Workspace)
+[Setup and CLI guide](docs/guide.md) · [Architecture decisions](ARCHITECTURE.md) · [Verification history](PROGRESS.md) · [Frozen Beacon examples](docs/guide.md#frozen-beacon-evaluations-v1)
 
 ## How it works
 
@@ -43,15 +43,36 @@ The [traditional RAG baseline](docs/guide.md#compare-traditional-and-agentic-git
 
 ## Verified Amazon EKS demo
 
-PulseAI ran on Kubernetes 1.37 in Sydney (`ap-southeast-2`) with one managed Amazon Linux 2023 `t3.medium` worker. Both Deployments reached 1/1 Ready. The 69-second bootstrap verified nine indexed sources and nine chunks with 384-dimensional MiniLM embeddings. Four encrypted gp3 claims requested 6 GiB in total.
+**Deployment, release and rollback succeeded. The AWS demo is offline.** PulseAI used continuous delivery with operator approval. GitHub Actions published private images, and a local operator approved each Deployment update.
 
-Live MCP retrieval returned five open issues, three milestones and ten source references. The repository isolation smoke test passed. After deliberate backend Pod deletion, the replacement was observed Ready at 15 seconds of Pod age. Frontend readiness recovered, memory and semantic search survived, and all four PVC and EBS volume identifiers stayed unchanged. Bootstrap did not need to run again.
+```mermaid
+flowchart TD
+    CI["Protected main and required CI"] -->|Manual dispatch| GH["GitHub Actions"]
+    GH -->|OIDC and temporary STS credentials| ECR["Private Amazon ECR"]
+    OP["Local operator"] -->|Preview, approve or restore| API["Restricted EKS API"]
+    subgraph Worker["One managed t3.medium worker"]
+        UI["Nginx and React"] -->|/api| BE["FastAPI, LangGraph and MCP"]
+    end
+    API -->|Update Deployments| Worker
+    ECR -->|Pull by digest| Worker
+    OP -->|Loopback port-forward| UI
+    BE --> STORE[("Four encrypted gp3 volumes")]
+    BE --> EXT["GitHub and Gemini"]
+```
 
-This was a single-node recovery demonstration. Pod age does not measure downtime. See the [EKS runbook](k8s/eks/README.md), [observations and limitations](PROGRESS.md#amazon-eks-deployment-and-recovery) and [Phase 6 release runbook](k8s/eks/phase6/README.md).
+| Stage | Observed result |
+| --- | --- |
+| Deploy | EKS 1.37 in Sydney (`ap-southeast-2`), five active add-ons and four PVCs requesting 6 GiB. Bootstrap indexed nine sources and nine chunks in 69 seconds. Agentic RAG, live MCP retrieval, citations, memory and repository isolation passed functional smoke tests. |
+| Recover | The replacement backend was observed Ready at 15 seconds of Pod age. Memory and semantic retrieval survived without another bootstrap. |
+| Release | [PR #1](https://github.com/Yash-R09/PulseAI/pull/1) passed CI. [Publishing run 51974693372](https://github.com/Yash-R09/PulseAI/actions/runs/51974693372) published both immutable commit tags. Server-side preview and operator-approved backend and frontend rollouts passed. |
+| Roll back | The guarded helper restored both original `v1.0` digests. Conversation follow-up resolution worked. All four EBS volume identities stayed unchanged across recovery, release and rollback. |
+| Clean up | The application, EKS cluster, worker, disks, VPC and private ECR repositories were removed. The local kind environment retained both Ready application Pods and all four original Bound claims. |
+
+See the [verification record](PROGRESS.md#phase-6-delivery-and-rollback), [AWS rebuild prerequisites](k8s/eks/README.md#before-recreating-the-demo) and [release runbook](k8s/eks/phase6/README.md). Historical digests may be unavailable. Recreate the infrastructure, repositories and federation, restore the publishing variables, then republish and verify fresh digests before deploying.
 
 ## Run the demo
 
-Use PowerShell from the repository root. Choose kind, Docker Compose or native setup. Each has its own data and model cache.
+Use PowerShell from the repository root. Choose kind, Docker Compose or native setup. Each has its own data and model cache. Fresh GitHub syncs and live tools require access to the configured repository. If `Yash-R09/Beacon-Workspace` is unavailable, use a repository you can read and set the same scope for sync and chat. The [offline evaluations](#evaluation-and-verification) use frozen fixtures.
 
 ```powershell
 git clone https://github.com/Yash-R09/PulseAI.git
@@ -179,7 +200,7 @@ To opt in, supply a Tracing Only key through `LANGSMITH_API_KEY`, set the worksp
 
 ## Known limitations and next steps
 
-- The single backend has brief downtime during replacement. Local kind volumes can be lost on cluster deletion. There is no public authentication layer. The EKS demo also depends on one worker and one Availability Zone for storage.
+- The single backend has brief downtime during replacement. Local kind volumes can be lost on cluster deletion. There is no public authentication layer. The single-worker EKS recovery test did not demonstrate high availability. Resource samples were not load tests. Exact downtime and final AWS charges were not measured.
 - A broad semantic question returned insufficient evidence. One successful narrower query cannot establish general coverage. The recorded resource samples do not measure capacity under load.
 - Snapshots age between manual syncs. Live scans have pagination limits, and partial scans cannot establish complete counts.
 - A response may repeat facts or omit how a blocker affects QA and rollout. The next evaluation step is manual synthesis review and independent verification on the five reserved cases.
